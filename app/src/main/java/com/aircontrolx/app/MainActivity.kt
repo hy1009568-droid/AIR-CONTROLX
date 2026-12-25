@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
             GestureAccessibilityService.instance?.scroll(direction) ?: false
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == cameraRequestCode) {
             val request = pendingWebPermission
