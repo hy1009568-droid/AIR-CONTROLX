@@ -32,6 +32,8 @@ class BackgroundGestureService : LifecycleService() {
     private var lastGestureAt = 0L
     private var lastTimestamp = 0L
     @Volatile private var initializing = false
+    private var lastStatusMessage = ""
+    private var lastStatusAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -141,8 +143,10 @@ class BackgroundGestureService : LifecycleService() {
                 val wristY = result?.landmarks()?.firstOrNull()?.firstOrNull()?.y()
                 if (wristY == null) {
                     lastAnchorY = null
+                    showTrackingStatus("No hand detected. Show your hand to the camera.")
                     return
                 }
+                showTrackingStatus("Hand detected. Move your hand up or down.")
 
                 val anchor = lastAnchorY
                 val currentTime = SystemClock.elapsedRealtime()
@@ -150,7 +154,13 @@ class BackgroundGestureService : LifecycleService() {
                     val delta = wristY - anchor
                     if (abs(delta) >= 0.13f) {
                         val direction = if (delta > 0f) "up" else "down"
-                        GestureAccessibilityService.instance?.scroll(direction)
+                        val accessibility = GestureAccessibilityService.instance
+                        if (accessibility == null) {
+                            showTrackingStatus("Hand detected, but Accessibility service is disconnected.")
+                        } else {
+                            val accepted = accessibility.scroll(direction)
+                            showTrackingStatus(if (accepted) "${direction.uppercase()} scroll gesture sent." else "Scroll gesture was rejected by Android.")
+                        }
                         lastGestureAt = currentTime
                         lastAnchorY = wristY
                         return
@@ -165,6 +175,15 @@ class BackgroundGestureService : LifecycleService() {
         } finally {
             imageProxy.close()
         }
+    }
+
+    private fun showTrackingStatus(message: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (message == lastStatusMessage && now - lastStatusAt < 2500L) return
+        if (now - lastStatusAt < 1800L && message != lastStatusMessage) return
+        lastStatusMessage = message
+        lastStatusAt = now
+        updateNotification(message)
     }
 
     private fun updateNotification(message: String) {
