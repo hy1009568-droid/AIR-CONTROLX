@@ -20,6 +20,7 @@ import android.webkit.JavascriptInterface
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var pendingWebPermission: PermissionRequest? = null
+    private var pendingNativeStart = false
     private val cameraRequestCode = 410
     private lateinit var assetLoader: WebViewAssetLoader
 
@@ -67,22 +68,52 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun requestAccessibilitySettings() {
             runOnUiThread {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                Toast.makeText(this@MainActivity, "Enable AIR CONTROL X gesture scrolling if you want touchless scrolling.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Enable AIR CONTROL X gesture scrolling, then return to the app.", Toast.LENGTH_LONG).show()
             }
+        }
+
+        @JavascriptInterface fun startBackgroundGestureMode(): Boolean {
+            runOnUiThread {
+                if (GestureAccessibilityService.instance == null) {
+                    Toast.makeText(this@MainActivity, "First enable AIR CONTROL X in Accessibility settings.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    pendingNativeStart = true
+                    ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.CAMERA), cameraRequestCode)
+                } else {
+                    startGestureService()
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface fun stopBackgroundGestureMode() {
+            runOnUiThread { stopService(Intent(this@MainActivity, BackgroundGestureService::class.java)) }
         }
 
         @JavascriptInterface fun scroll(direction: String): Boolean =
             GestureAccessibilityService.instance?.scroll(direction) ?: false
     }
 
+    private fun startGestureService() {
+        ContextCompat.startForegroundService(this, Intent(this, BackgroundGestureService::class.java))
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == cameraRequestCode) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             val request = pendingWebPermission
             pendingWebPermission = null
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (granted) {
                 request?.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
-            } else request?.deny()
+                if (pendingNativeStart) startGestureService()
+            } else {
+                request?.deny()
+                Toast.makeText(this, "Camera permission is required for hand tracking.", Toast.LENGTH_LONG).show()
+            }
+            pendingNativeStart = false
         }
     }
 
