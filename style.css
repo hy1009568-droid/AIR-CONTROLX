@@ -202,3 +202,12 @@ button:disabled {
 .camera video {
   transform: scaleX(-1);
 }
+
+/* Secondary Android permission action; retains the existing visual theme. */
+button.secondary {
+  margin-top: 12px;
+  background: transparent;
+  color: #48e5f5;
+  border: 1px solid rgba(72, 229, 245, 0.45);
+}
+button.secondary:active { transform: translateY(1px); }
