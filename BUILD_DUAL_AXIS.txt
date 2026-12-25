@@ -1,0 +1,2 @@
+AIR CONTROL X dual-axis gesture build trigger.
+Hand movement maps vertical movement to up/down scrolling and horizontal movement to left/right swipes.
