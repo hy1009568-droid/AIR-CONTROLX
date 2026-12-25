@@ -170,8 +170,8 @@ class BackgroundGestureService : LifecycleService() {
             } finally {
                 mpImage.close()
             }
-        } catch (_: Exception) {
-            // Ignore an invalid frame and continue analyzing the next one.
+        } catch (error: Exception) {
+            showTrackingStatus("Frame processing error: ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
         } finally {
             imageProxy.close()
         }
