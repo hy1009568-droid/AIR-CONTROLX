@@ -15,9 +15,10 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.LifecycleService
-import com.google.mediapipe.framework.image.MediaImageBuilder
+import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -123,15 +124,16 @@ class BackgroundGestureService : LifecycleService() {
 
     private fun analyzeFrame(imageProxy: ImageProxy) {
         try {
-            val mediaImage = imageProxy.image ?: return
-            val mpImage = MediaImageBuilder(mediaImage)
+            val bitmap = imageProxy.toBitmap()
+            val mpImage = BitmapImageBuilder(bitmap).build()
+            val imageOptions = ImageProcessingOptions.builder()
                 .setRotationDegrees(imageProxy.imageInfo.rotationDegrees)
                 .build()
             try {
                 val now = SystemClock.elapsedRealtime()
                 val timestamp = maxOf(now, lastTimestamp + 1)
                 lastTimestamp = timestamp
-                val result = handLandmarker?.detectForVideo(mpImage, timestamp)
+                val result = handLandmarker?.detectForVideo(mpImage, imageOptions, timestamp)
                 val wristY = result?.landmarks()?.firstOrNull()?.firstOrNull()?.y()
                 if (wristY == null) {
                     lastAnchorY = null
