@@ -189,8 +189,9 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         lastX = x;
-        // Keep lastY as the swipe anchor until a vertical gesture is detected.
-        // This lets small frame-to-frame movements accumulate into one swipe.
+        // Initialize the vertical anchor once, then keep it until a swipe fires.
+        // Without this initialization lastY stays null and vertical swipes never run.
+        if (lastY === null) lastY = y;
 
         if (now - lastSwipe < 900) return;
 
