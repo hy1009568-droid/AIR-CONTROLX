@@ -30,6 +30,10 @@ class BackgroundGestureService : LifecycleService() {
     private lateinit var cameraExecutor: ExecutorService
     private var lastAnchorY: Float? = null
     private var lastAnchorX: Float? = null
+    private var filteredX: Float? = null
+    private var filteredY: Float? = null
+    private var candidateDirection: String? = null
+    private var candidateFrames = 0
     private var lastGestureAt = 0L
     private var lastTimestamp = 0L
     @Volatile private var initializing = false
@@ -152,45 +156,77 @@ class BackgroundGestureService : LifecycleService() {
                 lastTimestamp = timestamp
                 val result = handLandmarker?.detectForVideo(mpImage, imageOptions, timestamp)
                 val wrist = result?.landmarks()?.firstOrNull()?.firstOrNull()
-                val wristX = wrist?.x()
-                val wristY = wrist?.y()
-                if (wristX == null || wristY == null) {
+                val rawX = wrist?.x()
+                val rawY = wrist?.y()
+                if (rawX == null || rawY == null) {
                     lastAnchorX = null
                     lastAnchorY = null
+                    filteredX = null
+                    filteredY = null
+                    candidateDirection = null
+                    candidateFrames = 0
                     showTrackingStatus("No hand detected. Show your hand to the camera.")
                     return
                 }
 
-                showTrackingStatus("Hand detected. Move your hand up/down or left/right.")
-                val anchorX = lastAnchorX
-                val anchorY = lastAnchorY
-                val currentTime = SystemClock.elapsedRealtime()
-                if (anchorX != null && anchorY != null && currentTime - lastGestureAt >= 700L) {
-                    val deltaX = wristX - anchorX
-                    val deltaY = wristY - anchorY
-                    val direction = if (abs(deltaX) > abs(deltaY)) {
-                        if (deltaX > 0f) "right" else "left"
-                    } else {
-                        if (deltaY > 0f) "down" else "up"
-                    }
-                    val movement = maxOf(abs(deltaX), abs(deltaY))
-                    if (movement >= 0.10f) {
-                        val accessibility = GestureAccessibilityService.instance
-                        if (accessibility == null) {
-                            showTrackingStatus("Hand detected, but Accessibility is disconnected.")
-                        } else {
-                            val accepted = accessibility.scroll(direction)
-                            showTrackingStatus(if (accepted) "${direction.uppercase()} scroll gesture sent." else "Android rejected the scroll gesture.")
-                        }
-                        lastGestureAt = currentTime
-                        lastAnchorX = wristX
-                        lastAnchorY = wristY
-                        return
-                    }
-                }
+                // Smooth landmark jitter before deciding which direction the hand moved.
+                val wristX = filteredX?.let { it + 0.35f * (rawX - it) } ?: rawX
+                val wristY = filteredY?.let { it + 0.35f * (rawY - it) } ?: rawY
+                filteredX = wristX
+                filteredY = wristY
+
+                showTrackingStatus("Hand detected. Move clearly in one direction.")
                 if (lastAnchorX == null || lastAnchorY == null) {
                     lastAnchorX = wristX
                     lastAnchorY = wristY
+                    return
+                }
+
+                val deltaX = wristX - lastAnchorX!!
+                val deltaY = wristY - lastAnchorY!!
+                val absX = abs(deltaX)
+                val absY = abs(deltaY)
+                val largest = maxOf(absX, absY)
+                val smallest = minOf(absX, absY)
+                val direction = when {
+                    largest < 0.16f -> null
+                    largest < smallest * 1.55f -> null
+                    absX > absY -> if (deltaX > 0f) "right" else "left"
+                    else -> if (deltaY > 0f) "down" else "up"
+                }
+
+                if (direction == null) {
+                    candidateDirection = null
+                    candidateFrames = 0
+                    // Follow small natural drift so it does not accumulate into a false swipe.
+                    if (largest < 0.08f) {
+                        lastAnchorX = wristX
+                        lastAnchorY = wristY
+                    }
+                    return
+                }
+
+                if (direction == candidateDirection) {
+                    candidateFrames++
+                } else {
+                    candidateDirection = direction
+                    candidateFrames = 1
+                }
+
+                val currentTime = SystemClock.elapsedRealtime()
+                if (candidateFrames >= 3 && currentTime - lastGestureAt >= 900L) {
+                    val accessibility = GestureAccessibilityService.instance
+                    if (accessibility == null) {
+                        showTrackingStatus("Hand detected, but Accessibility is disconnected.")
+                    } else {
+                        val accepted = accessibility.scroll(direction)
+                        showTrackingStatus(if (accepted) "${direction.uppercase()} gesture sent." else "Android rejected the gesture.")
+                    }
+                    lastGestureAt = currentTime
+                    lastAnchorX = wristX
+                    lastAnchorY = wristY
+                    candidateDirection = null
+                    candidateFrames = 0
                 }
             } finally {
                 mpImage.close()
