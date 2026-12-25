@@ -335,18 +335,3 @@ class BackgroundGestureService : LifecycleService() {
     }
 }
 
-        neutralNormalX = null
-        neutralNormalY = null
-        neutralNormalZ = null
-        calibrationSamples = 0
-        calibrationSumX = 0f
-        calibrationSumY = 0f
-        calibrationSumZ = 0f
-        filteredTiltX = null
-        filteredTiltY = null
-        candidateDirection = null
-        candidateFrames = 0
-        gestureArmed = true
-    }
-
-
