@@ -268,7 +268,73 @@ class BackgroundGestureService : LifecycleService() {
                     gestureArmed = false
                     candidateFrames = 0
                 }
+            } finally {
+                mpImage.close()
+                bitmap.recycle()
+            }
+        } catch (error: Exception) {
+            showTrackingStatus("Frame error: ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
+        } finally {
+            imageProxy.close()
+        }
+    }
+
     private fun resetCalibration() {
+        neutralNormalX = null
+        neutralNormalY = null
+        neutralNormalZ = null
+        calibrationSamples = 0
+        calibrationSumX = 0f
+        calibrationSumY = 0f
+        calibrationSumZ = 0f
+        filteredTiltX = null
+        filteredTiltY = null
+        candidateDirection = null
+        candidateFrames = 0
+        gestureArmed = true
+    }
+
+    private fun showTrackingStatus(message: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (message == lastStatusMessage && now - lastStatusAt < 2500L) return
+        if (now - lastStatusAt < 1800L && message != lastStatusMessage) return
+        lastStatusMessage = message
+        lastStatusAt = now
+        updateNotification(message)
+    }
+
+    private fun updateNotification(message: String) {
+        val stopIntent = Intent(this, BackgroundGestureService::class.java).apply { action = ACTION_STOP }
+        val pendingStop = PendingIntent.getService(
+            this, 2, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("AIR CONTROL X")
+            .setContentText(message)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "STOP", pendingStop)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
+
+    override fun onDestroy() {
+        cameraProvider?.unbindAll()
+        if (::cameraExecutor.isInitialized) cameraExecutor.shutdown()
+        handLandmarker?.close()
+        handLandmarker = null
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "air_control_x_tracking"
+        private const val NOTIFICATION_ID = 4102
+        private const val ACTION_STOP = "com.aircontrolx.app.STOP_BACKGROUND_GESTURES"
+    }
+}
+
         neutralNormalX = null
         neutralNormalY = null
         neutralNormalZ = null
