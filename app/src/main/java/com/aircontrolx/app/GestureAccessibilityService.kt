@@ -14,19 +14,22 @@ class GestureAccessibilityService : AccessibilityService() {
      * scrolls upward, so the injected finger travels from bottom to top.
      */
     fun scroll(direction: String): Boolean {
-        if (direction != "up" && direction != "down") return false
+        if (direction !in setOf("up", "down", "left", "right")) return false
 
         val metrics = resources.displayMetrics
-        val x = metrics.widthPixels * 0.5f
-        val top = metrics.heightPixels * 0.28f
-        val bottom = metrics.heightPixels * 0.72f
+        val centerX = metrics.widthPixels * 0.5f
+        val centerY = metrics.heightPixels * 0.5f
+        val insetX = metrics.widthPixels * 0.28f
+        val insetY = metrics.heightPixels * 0.28f
 
-        val startY = if (direction == "up") bottom else top
-        val endY = if (direction == "up") top else bottom
+        val startX = when (direction) { "left" -> metrics.widthPixels - insetX; "right" -> insetX; else -> centerX }
+        val endX = when (direction) { "left" -> insetX; "right" -> metrics.widthPixels - insetX; else -> centerX }
+        val startY = when (direction) { "up" -> metrics.heightPixels - insetY; "down" -> insetY; else -> centerY }
+        val endY = when (direction) { "up" -> insetY; "down" -> metrics.heightPixels - insetY; else -> centerY }
 
         val path = Path().apply {
-            moveTo(x, startY)
-            lineTo(x, endY)
+            moveTo(startX, startY)
+            lineTo(endX, endY)
         }
         val stroke = GestureDescription.StrokeDescription(path, 0, 420)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
