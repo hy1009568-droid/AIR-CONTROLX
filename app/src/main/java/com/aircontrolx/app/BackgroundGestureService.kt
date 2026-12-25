@@ -1,0 +1,188 @@
+package com.aircontrolx.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.lifecycle.LifecycleService
+import com.google.mediapipe.framework.image.MediaImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+class BackgroundGestureService : LifecycleService() {
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var handLandmarker: HandLandmarker? = null
+    private lateinit var cameraExecutor: ExecutorService
+    private var lastAnchorY: Float? = null
+    private var lastGestureAt = 0L
+    private var lastTimestamp = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        cameraExecutor = Executors.newSingleThreadExecutor()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startAsForeground()
+        if (handLandmarker == null) initializeHandTracking()
+        return START_STICKY
+    }
+
+    private fun startAsForeground() {
+        val stopIntent = Intent(this, BackgroundGestureService::class.java).apply { action = ACTION_STOP }
+        val pendingStop = PendingIntent.getService(
+            this, 2, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("AIR CONTROL X is active")
+            .setContentText("Keep your hand in front of the camera to scroll.")
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "STOP", pendingStop)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID, "AIR CONTROL X background tracking",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun initializeHandTracking() {
+        try {
+            val baseOptions = BaseOptions.builder()
+                .setModelAssetPath("hand_landmarker.task")
+                .build()
+            val options = HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(baseOptions)
+                .setRunningMode(RunningMode.VIDEO)
+                .setNumHands(1)
+                .setMinHandDetectionConfidence(0.6f)
+                .setMinHandPresenceConfidence(0.6f)
+                .setMinTrackingConfidence(0.6f)
+                .build()
+            handLandmarker = HandLandmarker.createFromOptions(this, options)
+            startCamera()
+        } catch (error: Exception) {
+            updateNotification("Hand tracking failed: ${error.message ?: "model unavailable"}")
+            stopSelf()
+        }
+    }
+
+    private fun startCamera() {
+        val providerFuture = ProcessCameraProvider.getInstance(this)
+        providerFuture.addListener({
+            try {
+                val provider = providerFuture.get()
+                cameraProvider = provider
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setTargetResolution(android.util.Size(480, 360))
+                    .build()
+                analysis.setAnalyzer(cameraExecutor) { imageProxy -> analyzeFrame(imageProxy) }
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                updateNotification("Background hand tracking is running.")
+            } catch (error: Exception) {
+                updateNotification("Camera unavailable: ${error.message ?: "unknown error"}")
+                stopSelf()
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun analyzeFrame(imageProxy: ImageProxy) {
+        try {
+            val mediaImage = imageProxy.image ?: return
+            val mpImage = MediaImageBuilder(mediaImage)
+                .setRotationDegrees(imageProxy.imageInfo.rotationDegrees)
+                .build()
+            try {
+                val now = SystemClock.elapsedRealtime()
+                val timestamp = maxOf(now, lastTimestamp + 1)
+                lastTimestamp = timestamp
+                val result = handLandmarker?.detectForVideo(mpImage, timestamp)
+                val wristY = result?.landmarks()?.firstOrNull()?.firstOrNull()?.y()
+                if (wristY == null) {
+                    lastAnchorY = null
+                    return
+                }
+
+                val anchor = lastAnchorY
+                val currentTime = SystemClock.elapsedRealtime()
+                if (anchor != null && currentTime - lastGestureAt >= 900L) {
+                    val delta = wristY - anchor
+                    if (abs(delta) >= 0.13f) {
+                        val direction = if (delta > 0f) "up" else "down"
+                        GestureAccessibilityService.instance?.scroll(direction)
+                        lastGestureAt = currentTime
+                        lastAnchorY = wristY
+                        return
+                    }
+                }
+                if (lastAnchorY == null) lastAnchorY = wristY
+            } finally {
+                mpImage.close()
+            }
+        } catch (_: Exception) {
+            // Ignore an invalid frame and continue analyzing the next one.
+        } finally {
+            imageProxy.close()
+        }
+    }
+
+    private fun updateNotification(message: String) {
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("AIR CONTROL X")
+            .setContentText(message)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
+
+    override fun onDestroy() {
+        cameraProvider?.unbindAll()
+        cameraExecutor.shutdown()
+        handLandmarker?.close()
+        handLandmarker = null
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "air_control_x_tracking"
+        private const val NOTIFICATION_ID = 4102
+        private const val ACTION_STOP = "com.aircontrolx.app.STOP_BACKGROUND_GESTURES"
+    }
+}
