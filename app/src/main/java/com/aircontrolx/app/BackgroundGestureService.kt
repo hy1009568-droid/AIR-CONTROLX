@@ -31,6 +31,7 @@ class BackgroundGestureService : LifecycleService() {
     private var lastAnchorY: Float? = null
     private var lastGestureAt = 0L
     private var lastTimestamp = 0L
+    @Volatile private var initializing = false
 
     override fun onCreate() {
         super.onCreate()
@@ -44,7 +45,10 @@ class BackgroundGestureService : LifecycleService() {
             return START_NOT_STICKY
         }
         startAsForeground()
-        if (handLandmarker == null) initializeHandTracking()
+        if (handLandmarker == null && !initializing) {
+            initializing = true
+            cameraExecutor.execute { initializeHandTracking() }
+        }
         return START_STICKY
     }
 
