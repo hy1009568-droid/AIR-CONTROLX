@@ -30,9 +30,18 @@ class BackgroundGestureService : LifecycleService() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var handLandmarker: HandLandmarker? = null
     private lateinit var cameraExecutor: ExecutorService
-    private var filteredAngle: Float? = null
+    private var neutralNormalX: Float? = null
+    private var neutralNormalY: Float? = null
+    private var neutralNormalZ: Float? = null
+    private var calibrationSamples = 0
+    private var calibrationSumX = 0f
+    private var calibrationSumY = 0f
+    private var calibrationSumZ = 0f
+    private var filteredTiltX: Float? = null
+    private var filteredTiltY: Float? = null
     private var candidateDirection: String? = null
     private var candidateFrames = 0
+    private var gestureArmed = true
     private var lastGestureAt = 0L
     private var lastTimestamp = 0L
     @Volatile private var initializing = false
@@ -155,53 +164,89 @@ class BackgroundGestureService : LifecycleService() {
                 lastTimestamp = timestamp
                 val result = handLandmarker?.detectForVideo(mpImage, imageOptions, timestamp)
                 val landmarks = result?.landmarks()?.firstOrNull()
-                // Use palm orientation (wrist -> middle-finger MCP), not hand translation.
-                // MediaPipe landmark 0 is the wrist and landmark 9 is the middle-finger knuckle.
-                if (landmarks == null || landmarks.size <= 9) {
-                    filteredAngle = null
-                    candidateDirection = null
-                    candidateFrames = 0
+                // Estimate the 3D palm normal from wrist, index MCP and pinky MCP.
+                // First collect a neutral-pose baseline so the resting hand never triggers a swipe.
+                if (landmarks == null || landmarks.size <= 17) {
+                    resetCalibration()
                     showTrackingStatus("No hand detected. Show your palm to the camera.")
                     return
                 }
 
                 val wrist = landmarks[0]
-                val middleMcp = landmarks[9]
-                val dx = middleMcp.x() - wrist.x()
-                val dy = middleMcp.y() - wrist.y()
-                val length = kotlin.math.sqrt(dx * dx + dy * dy)
-                if (length < 0.12f) {
-                    candidateDirection = null
-                    candidateFrames = 0
-                    showTrackingStatus("Keep your palm clearly visible.")
+                val indexMcp = landmarks[5]
+                val pinkyMcp = landmarks[17]
+                val ux = indexMcp.x() - wrist.x()
+                val uy = indexMcp.y() - wrist.y()
+                val uz = indexMcp.z() - wrist.z()
+                val vx = pinkyMcp.x() - wrist.x()
+                val vy = pinkyMcp.y() - wrist.y()
+                val vz = pinkyMcp.z() - wrist.z()
+
+                var nx = uy * vz - uz * vy
+                var ny = uz * vx - ux * vz
+                var nz = ux * vy - uy * vx
+                val magnitude = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                if (magnitude < 0.0005f) {
+                    showTrackingStatus("Keep your full palm visible to the camera.")
+                    return
+                }
+                nx /= magnitude
+                ny /= magnitude
+                nz /= magnitude
+
+                if (neutralNormalX == null) {
+                    calibrationSumX += nx
+                    calibrationSumY += ny
+                    calibrationSumZ += nz
+                    calibrationSamples++
+                    showTrackingStatus("Calibrating neutral palm... keep your hand still.")
+                    if (calibrationSamples >= 24) {
+                        val sx = calibrationSumX / calibrationSamples
+                        val sy = calibrationSumY / calibrationSamples
+                        val sz = calibrationSumZ / calibrationSamples
+                        val norm = kotlin.math.sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.0001f)
+                        neutralNormalX = sx / norm
+                        neutralNormalY = sy / norm
+                        neutralNormalZ = sz / norm
+                        showTrackingStatus("Neutral pose calibrated. Tilt your palm to scroll.")
+                    }
                     return
                 }
 
-                // Angle is measured from screen-up; low-pass filtering removes landmark jitter.
-                val rawAngle = atan2(dx, -dy)
-                val angle = filteredAngle?.let { previous ->
-                    var difference = rawAngle - previous
-                    while (difference > PI.toFloat()) difference -= (2f * PI.toFloat())
-                    while (difference < -PI.toFloat()) difference += (2f * PI.toFloat())
-                    previous + 0.30f * difference
-                } ?: rawAngle
-                filteredAngle = angle
+                // Relative normal displacement is measured from the calibrated resting pose.
+                val rawTiltX = nx - (neutralNormalX ?: nx)
+                val rawTiltY = ny - (neutralNormalY ?: ny)
+                val tiltX = filteredTiltX?.let { it + 0.35f * (rawTiltX - it) } ?: rawTiltX
+                val tiltY = filteredTiltY?.let { it + 0.35f * (rawTiltY - it) } ?: rawTiltY
+                filteredTiltX = tiltX
+                filteredTiltY = tiltY
 
-                val degrees = ((angle * 180f / PI.toFloat()) + 360f) % 360f
+                val ax = abs(tiltX)
+                val ay = abs(tiltY)
                 val direction = when {
-                    degrees <= 35f || degrees >= 325f -> "up"
-                    degrees in 55f..125f -> "right"
-                    degrees in 145f..215f -> "down"
-                    degrees in 235f..305f -> "left"
-                    else -> null // diagonal/uncertain pose: do not guess a direction
+                    ax < 0.10f && ay < 0.10f -> null
+                    ax > ay * 1.25f -> if (tiltX > 0f) "right" else "left"
+                    ay > ax * 1.25f -> if (tiltY > 0f) "down" else "up"
+                    else -> null
+                }
+
+                // Re-arm only after the palm returns close to its neutral position.
+                if (ax < 0.065f && ay < 0.065f) {
+                    gestureArmed = true
+                    candidateDirection = null
+                    candidateFrames = 0
+                    showTrackingStatus("Neutral palm. Ready for next tilt.")
+                    return
                 }
 
                 if (direction == null) {
                     candidateDirection = null
                     candidateFrames = 0
-                    showTrackingStatus("Palm angle unclear. Tilt clearly up, down, left or right.")
+                    showTrackingStatus("Tilt detected. Move a little more clearly in one direction.")
                     return
                 }
+
+                if (!gestureArmed) return
 
                 if (direction == candidateDirection) {
                     candidateFrames++
@@ -211,7 +256,7 @@ class BackgroundGestureService : LifecycleService() {
                 }
 
                 val currentTime = SystemClock.elapsedRealtime()
-                if (candidateFrames >= 5 && currentTime - lastGestureAt >= 750L) {
+                if (candidateFrames >= 5 && currentTime - lastGestureAt >= 700L) {
                     val accessibility = GestureAccessibilityService.instance
                     if (accessibility == null) {
                         showTrackingStatus("Hand detected, but Accessibility is disconnected.")
@@ -220,56 +265,22 @@ class BackgroundGestureService : LifecycleService() {
                         showTrackingStatus(if (accepted) "${direction.uppercase()} tilt detected." else "Android rejected the gesture.")
                     }
                     lastGestureAt = currentTime
+                    gestureArmed = false
                     candidateFrames = 0
                 }
-            } finally {
-                mpImage.close()
-                bitmap.recycle()
-            }
-        } catch (error: Exception) {
-            showTrackingStatus("Frame error: ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
-        } finally {
-            imageProxy.close()
-        }
+    private fun resetCalibration() {
+        neutralNormalX = null
+        neutralNormalY = null
+        neutralNormalZ = null
+        calibrationSamples = 0
+        calibrationSumX = 0f
+        calibrationSumY = 0f
+        calibrationSumZ = 0f
+        filteredTiltX = null
+        filteredTiltY = null
+        candidateDirection = null
+        candidateFrames = 0
+        gestureArmed = true
     }
 
-    private fun showTrackingStatus(message: String) {
-        val now = SystemClock.elapsedRealtime()
-        if (message == lastStatusMessage && now - lastStatusAt < 2500L) return
-        if (now - lastStatusAt < 1800L && message != lastStatusMessage) return
-        lastStatusMessage = message
-        lastStatusAt = now
-        updateNotification(message)
-    }
 
-    private fun updateNotification(message: String) {
-        val stopIntent = Intent(this, BackgroundGestureService::class.java).apply { action = ACTION_STOP }
-        val pendingStop = PendingIntent.getService(
-            this, 2, stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("AIR CONTROL X")
-            .setContentText(message)
-            .setOngoing(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(android.R.drawable.ic_media_pause, "STOP", pendingStop)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
-    }
-
-    override fun onDestroy() {
-        cameraProvider?.unbindAll()
-        cameraExecutor.shutdown()
-        handLandmarker?.close()
-        handLandmarker = null
-        super.onDestroy()
-    }
-
-    companion object {
-        private const val CHANNEL_ID = "air_control_x_tracking"
-        private const val NOTIFICATION_ID = 4102
-        private const val ACTION_STOP = "com.aircontrolx.app.STOP_BACKGROUND_GESTURES"
-    }
-}
