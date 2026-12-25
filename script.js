@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", function () {
   let running = false;
   let processing = false;
   let lastX = null;
+  let lastY = null;
   let lastSwipe = 0;
   let animationId = null;
 
@@ -56,6 +57,7 @@ document.addEventListener("DOMContentLoaded", function () {
     video = null;
     processing = false;
     lastX = null;
+    lastY = null;
 
     cameraIcon.style.display = "block";
     trackingStatus.textContent = "AI VISION: STANDBY";
@@ -127,6 +129,7 @@ document.addEventListener("DOMContentLoaded", function () {
           status("SHOW YOUR HAND", "SEARCHING...");
           handStatus.textContent = "SEARCHING";
           lastX = null;
+          lastY = null;
           return;
         }
 
@@ -143,9 +146,30 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const now = Date.now();
         const x = hand[0].x;
+        const y = hand[0].y;
 
-        if (lastX !== null && now - lastSwipe > 900) {
+        if (lastX !== null && lastY !== null && now - lastSwipe > 900) {
           const movement = x - lastX;
+          const verticalMovement = y - lastY;
+
+          if (Math.abs(verticalMovement) > 0.16) {
+            const direction = verticalMovement > 0 ? "up" : "down";
+            let actionText = "VERTICAL SWIPE DETECTED";
+            if (window.AndroidBridge &&
+                typeof window.AndroidBridge.isAccessibilityEnabled === "function" &&
+                window.AndroidBridge.isAccessibilityEnabled()) {
+              const dispatched = window.AndroidBridge.scroll(direction);
+              actionText = dispatched ? "PHONE SCROLL: " + direction.toUpperCase() : "SCROLL NOT AVAILABLE";
+            } else if (window.AndroidBridge) {
+              actionText = "ENABLE ACCESSIBILITY TO SCROLL";
+            }
+            status(actionText, "GESTURE DETECTED");
+            handStatus.textContent = "SCROLL GESTURE";
+            lastSwipe = now;
+            lastX = x;
+            lastY = y;
+            return;
+          }
 
           if (Math.abs(movement) > 0.16) {
             status(
@@ -161,6 +185,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         lastX = x;
+        lastY = y;
 
         if (now - lastSwipe < 900) return;
 
