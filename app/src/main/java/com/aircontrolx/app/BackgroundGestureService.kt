@@ -23,15 +23,14 @@ import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.PI
 
 class BackgroundGestureService : LifecycleService() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var handLandmarker: HandLandmarker? = null
     private lateinit var cameraExecutor: ExecutorService
-    private var lastAnchorY: Float? = null
-    private var lastAnchorX: Float? = null
-    private var filteredX: Float? = null
-    private var filteredY: Float? = null
+    private var filteredAngle: Float? = null
     private var candidateDirection: String? = null
     private var candidateFrames = 0
     private var lastGestureAt = 0L
@@ -155,54 +154,52 @@ class BackgroundGestureService : LifecycleService() {
                 val timestamp = maxOf(now, lastTimestamp + 1)
                 lastTimestamp = timestamp
                 val result = handLandmarker?.detectForVideo(mpImage, imageOptions, timestamp)
-                val wrist = result?.landmarks()?.firstOrNull()?.firstOrNull()
-                val rawX = wrist?.x()
-                val rawY = wrist?.y()
-                if (rawX == null || rawY == null) {
-                    lastAnchorX = null
-                    lastAnchorY = null
-                    filteredX = null
-                    filteredY = null
+                val landmarks = result?.landmarks()?.firstOrNull()
+                // Use palm orientation (wrist -> middle-finger MCP), not hand translation.
+                // MediaPipe landmark 0 is the wrist and landmark 9 is the middle-finger knuckle.
+                if (landmarks == null || landmarks.size <= 9) {
+                    filteredAngle = null
                     candidateDirection = null
                     candidateFrames = 0
-                    showTrackingStatus("No hand detected. Show your hand to the camera.")
+                    showTrackingStatus("No hand detected. Show your palm to the camera.")
                     return
                 }
 
-                // Smooth landmark jitter before deciding which direction the hand moved.
-                val wristX = filteredX?.let { it + 0.35f * (rawX - it) } ?: rawX
-                val wristY = filteredY?.let { it + 0.35f * (rawY - it) } ?: rawY
-                filteredX = wristX
-                filteredY = wristY
-
-                showTrackingStatus("Hand detected. Move clearly in one direction.")
-                if (lastAnchorX == null || lastAnchorY == null) {
-                    lastAnchorX = wristX
-                    lastAnchorY = wristY
+                val wrist = landmarks[0]
+                val middleMcp = landmarks[9]
+                val dx = middleMcp.x() - wrist.x()
+                val dy = middleMcp.y() - wrist.y()
+                val length = kotlin.math.sqrt(dx * dx + dy * dy)
+                if (length < 0.12f) {
+                    candidateDirection = null
+                    candidateFrames = 0
+                    showTrackingStatus("Keep your palm clearly visible.")
                     return
                 }
 
-                val deltaX = wristX - lastAnchorX!!
-                val deltaY = wristY - lastAnchorY!!
-                val absX = abs(deltaX)
-                val absY = abs(deltaY)
-                val largest = maxOf(absX, absY)
-                val smallest = minOf(absX, absY)
+                // Angle is measured from screen-up; low-pass filtering removes landmark jitter.
+                val rawAngle = atan2(dx, -dy)
+                val angle = filteredAngle?.let { previous ->
+                    var difference = rawAngle - previous
+                    while (difference > PI.toFloat()) difference -= (2f * PI.toFloat())
+                    while (difference < -PI.toFloat()) difference += (2f * PI.toFloat())
+                    previous + 0.30f * difference
+                } ?: rawAngle
+                filteredAngle = angle
+
+                val degrees = ((angle * 180f / PI.toFloat()) + 360f) % 360f
                 val direction = when {
-                    largest < 0.16f -> null
-                    largest < smallest * 1.55f -> null
-                    absX > absY -> if (deltaX > 0f) "right" else "left"
-                    else -> if (deltaY > 0f) "down" else "up"
+                    degrees <= 35f || degrees >= 325f -> "up"
+                    degrees in 55f..125f -> "right"
+                    degrees in 145f..215f -> "down"
+                    degrees in 235f..305f -> "left"
+                    else -> null // diagonal/uncertain pose: do not guess a direction
                 }
 
                 if (direction == null) {
                     candidateDirection = null
                     candidateFrames = 0
-                    // Follow small natural drift so it does not accumulate into a false swipe.
-                    if (largest < 0.08f) {
-                        lastAnchorX = wristX
-                        lastAnchorY = wristY
-                    }
+                    showTrackingStatus("Palm angle unclear. Tilt clearly up, down, left or right.")
                     return
                 }
 
@@ -214,18 +211,15 @@ class BackgroundGestureService : LifecycleService() {
                 }
 
                 val currentTime = SystemClock.elapsedRealtime()
-                if (candidateFrames >= 3 && currentTime - lastGestureAt >= 900L) {
+                if (candidateFrames >= 5 && currentTime - lastGestureAt >= 750L) {
                     val accessibility = GestureAccessibilityService.instance
                     if (accessibility == null) {
                         showTrackingStatus("Hand detected, but Accessibility is disconnected.")
                     } else {
                         val accepted = accessibility.scroll(direction)
-                        showTrackingStatus(if (accepted) "${direction.uppercase()} gesture sent." else "Android rejected the gesture.")
+                        showTrackingStatus(if (accepted) "${direction.uppercase()} tilt detected." else "Android rejected the gesture.")
                     }
                     lastGestureAt = currentTime
-                    lastAnchorX = wristX
-                    lastAnchorY = wristY
-                    candidateDirection = null
                     candidateFrames = 0
                 }
             } finally {
