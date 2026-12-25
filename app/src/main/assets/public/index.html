@@ -1,0 +1,73 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#05090f">
+<title>AIR CONTROL X</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="logo">AIR<span>CONTROL</span>X</div>
+    <div class="status"><i></i> SYSTEM READY</div>
+  </header>
+
+  <main>
+    <p class="eyebrow">TOUCHLESS CONTROL SYSTEM</p>
+    <h1>Control<br><span>Beyond Touch.</span></h1>
+
+    <div class="camera">
+      <div class="scan"></div>
+      <div class="camera-icon">◎</div>
+      <p id="camera-text">CAMERA PREVIEW</p>
+      <small id="camera-small">WAITING FOR CAMERA ACCESS</small>
+      <div id="tracking-status">AI VISION: STANDBY</div>
+    </div>
+
+    <h3>CONTROL MODULES</h3>
+
+    <div class="modules">
+      <div class="module">
+        <b>✋</b>
+        <strong>HAND GESTURE</strong>
+        <small>Swipe & Motion</small>
+        <label id="hand-status">STANDBY</label>
+      </div>
+
+      <div class="module">
+        <b>◉</b>
+        <strong>HEAD TRACKING</strong>
+        <small>Head Movement</small>
+        <label>STANDBY</label>
+      </div>
+
+      <div class="module">
+        <b>🎙</b>
+        <strong>VOICE CONTROL</strong>
+        <small>Voice Commands</small>
+        <label>STANDBY</label>
+      </div>
+
+      <div class="module">
+        <b>⌘</b>
+        <strong>SMART ACTIONS</strong>
+        <small>Phone Navigation</small>
+        <label>STANDBY</label>
+      </div>
+    </div>
+
+    <button type="button" id="start">INITIALIZE SYSTEM</button>
+
+    <p class="footer">AIR CONTROL X · PROJECT ERA</p>
+  </main>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script defer src="script.js"></script>
+
+</body>
+</html>
