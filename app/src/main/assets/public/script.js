@@ -151,9 +151,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (lastX !== null && lastY !== null && now - lastSwipe > 900) {
           const movement = x - lastX;
+          // Compare against the last gesture anchor, not the immediately
+          // previous camera frame; per-frame motion is too small to cross
+          // the threshold on typical phones.
           const verticalMovement = y - lastY;
 
-          if (Math.abs(verticalMovement) > 0.16) {
+          if (Math.abs(verticalMovement) > 0.12) {
             const direction = verticalMovement > 0 ? "up" : "down";
             let actionText = "VERTICAL SWIPE DETECTED";
             if (window.AndroidBridge &&
@@ -186,7 +189,8 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         lastX = x;
-        lastY = y;
+        // Keep lastY as the swipe anchor until a vertical gesture is detected.
+        // This lets small frame-to-frame movements accumulate into one swipe.
 
         if (now - lastSwipe < 900) return;
 
