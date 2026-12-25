@@ -2,6 +2,7 @@
 document.addEventListener("DOMContentLoaded", function () {
 
   const startBtn = document.getElementById("start");
+  const accessibilityBtn = document.getElementById("accessibility");
   const cameraBox = document.querySelector(".camera");
   const cameraText = document.getElementById("camera-text");
   const cameraSmall = document.getElementById("camera-small");
@@ -259,6 +260,16 @@ document.addEventListener("DOMContentLoaded", function () {
     } finally {
       startBtn.disabled = false;
     }
+  }
+
+  if (accessibilityBtn) {
+    accessibilityBtn.addEventListener("click", function() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.requestAccessibilitySettings === "function") {
+        window.AndroidBridge.requestAccessibilitySettings();
+      } else {
+        status("ANDROID APP REQUIRED", "PHONE SCROLL IS AVAILABLE IN THE APK");
+      }
+    });
   }
 
   startBtn.addEventListener("click", function() {
