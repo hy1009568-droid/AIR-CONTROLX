@@ -3,29 +3,34 @@ package com.aircontrolx.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewAssetLoader
 import android.webkit.JavascriptInterface
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var pendingWebPermission: PermissionRequest? = null
     private val cameraRequestCode = 410
+    private lateinit var assetLoader: WebViewAssetLoader
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
         webView = WebView(this)
         setContentView(webView)
-
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = true
@@ -33,9 +38,11 @@ class MainActivity : ComponentActivity() {
         webView.settings.allowContentAccess = false
         webView.addJavascriptInterface(AirControlBridge(), "AndroidBridge")
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                return url == null || !url.startsWith("file:///android_asset/")
-            }
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                assetLoader.shouldInterceptRequest(request.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean =
+                request.url.host != "appassets.androidplatform.net"
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
@@ -50,7 +57,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        webView.loadUrl("file:///android_asset/public/index.html")
+        webView.loadUrl("https://appassets.androidplatform.net/assets/public/index.html")
     }
 
     inner class AirControlBridge {
@@ -64,9 +71,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun scroll(direction: String): Boolean {
-            return GestureAccessibilityService.instance?.scroll(direction) ?: false
-        }
+        @JavascriptInterface fun scroll(direction: String): Boolean =
+            GestureAccessibilityService.instance?.scroll(direction) ?: false
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -76,9 +82,7 @@ class MainActivity : ComponentActivity() {
             pendingWebPermission = null
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 request?.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
-            } else {
-                request?.deny()
-            }
+            } else request?.deny()
         }
     }
 
