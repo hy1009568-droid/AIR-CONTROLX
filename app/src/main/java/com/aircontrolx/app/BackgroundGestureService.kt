@@ -32,6 +32,7 @@ class BackgroundGestureService : LifecycleService() {
     private var lastGestureAt = 0L
     private var lastTimestamp = 0L
     @Volatile private var initializing = false
+    @Volatile private var firstFrameSeen = false
     private var lastStatusMessage = ""
     private var lastStatusAt = 0L
 
@@ -63,7 +64,7 @@ class BackgroundGestureService : LifecycleService() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("AIR CONTROL X is active")
-            .setContentText("Keep your hand in front of the camera to scroll.")
+            .setContentText("Starting camera hand tracking...")
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_media_pause, "STOP", pendingStop)
@@ -102,8 +103,10 @@ class BackgroundGestureService : LifecycleService() {
             handLandmarker = HandLandmarker.createFromOptions(this, options)
             startCamera()
         } catch (error: Exception) {
-            updateNotification("Hand tracking failed: ${error.message ?: "model unavailable"}")
+            updateNotification("Hand tracking failed: ${error.javaClass.simpleName}: ${error.message ?: "model unavailable"}")
             stopSelf()
+        } finally {
+            initializing = false
         }
     }
 
@@ -114,15 +117,17 @@ class BackgroundGestureService : LifecycleService() {
                 val provider = providerFuture.get()
                 cameraProvider = provider
                 val analysis = ImageAnalysis.Builder()
+                    // MediaPipe consumes a Bitmap. RGBA output avoids unsupported YUV bitmap conversions.
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setTargetResolution(android.util.Size(480, 360))
                     .build()
                 analysis.setAnalyzer(cameraExecutor) { imageProxy -> analyzeFrame(imageProxy) }
                 provider.unbindAll()
                 provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
-                updateNotification("Background hand tracking is running.")
+                updateNotification("Camera connected; waiting for first frame...")
             } catch (error: Exception) {
-                updateNotification("Camera unavailable: ${error.message ?: "unknown error"}")
+                updateNotification("Camera unavailable: ${error.javaClass.simpleName}: ${error.message ?: "unknown error"}")
                 stopSelf()
             }
         }, ContextCompat.getMainExecutor(this))
@@ -130,36 +135,38 @@ class BackgroundGestureService : LifecycleService() {
 
     private fun analyzeFrame(imageProxy: ImageProxy) {
         try {
+            if (!firstFrameSeen) {
+                firstFrameSeen = true
+                updateNotification("Camera frames received; starting hand detection...")
+            }
             val bitmap = imageProxy.toBitmap()
             val mpImage = BitmapImageBuilder(bitmap).build()
-            val imageOptions = ImageProcessingOptions.builder()
-                .setRotationDegrees(imageProxy.imageInfo.rotationDegrees)
-                .build()
             try {
                 val now = SystemClock.elapsedRealtime()
                 val timestamp = maxOf(now, lastTimestamp + 1)
                 lastTimestamp = timestamp
-                val result = handLandmarker?.detectForVideo(mpImage, imageOptions, timestamp)
+                val result = handLandmarker?.detectForVideo(mpImage, timestamp)
                 val wristY = result?.landmarks()?.firstOrNull()?.firstOrNull()?.y()
                 if (wristY == null) {
                     lastAnchorY = null
                     showTrackingStatus("No hand detected. Show your hand to the camera.")
                     return
                 }
-                showTrackingStatus("Hand detected. Move your hand up or down.")
 
+                showTrackingStatus("Hand detected. Move your hand up or down.")
                 val anchor = lastAnchorY
                 val currentTime = SystemClock.elapsedRealtime()
-                if (anchor != null && currentTime - lastGestureAt >= 900L) {
+                if (anchor != null && currentTime - lastGestureAt >= 700L) {
                     val delta = wristY - anchor
-                    if (abs(delta) >= 0.13f) {
-                        val direction = if (delta > 0f) "up" else "down"
+                    if (abs(delta) >= 0.10f) {
+                        // Hand moves down -> content scrolls down; hand moves up -> content scrolls up.
+                        val direction = if (delta > 0f) "down" else "up"
                         val accessibility = GestureAccessibilityService.instance
                         if (accessibility == null) {
-                            showTrackingStatus("Hand detected, but Accessibility service is disconnected.")
+                            showTrackingStatus("Hand detected, but Accessibility is disconnected.")
                         } else {
                             val accepted = accessibility.scroll(direction)
-                            showTrackingStatus(if (accepted) "${direction.uppercase()} scroll gesture sent." else "Scroll gesture was rejected by Android.")
+                            showTrackingStatus(if (accepted) "${direction.uppercase()} scroll gesture sent." else "Android rejected the scroll gesture.")
                         }
                         lastGestureAt = currentTime
                         lastAnchorY = wristY
@@ -169,9 +176,10 @@ class BackgroundGestureService : LifecycleService() {
                 if (lastAnchorY == null) lastAnchorY = wristY
             } finally {
                 mpImage.close()
+                bitmap.recycle()
             }
         } catch (error: Exception) {
-            showTrackingStatus("Frame processing error: ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
+            showTrackingStatus("Frame error: ${error.javaClass.simpleName}: ${error.message ?: "no details"}")
         } finally {
             imageProxy.close()
         }
@@ -187,12 +195,18 @@ class BackgroundGestureService : LifecycleService() {
     }
 
     private fun updateNotification(message: String) {
+        val stopIntent = Intent(this, BackgroundGestureService::class.java).apply { action = ACTION_STOP }
+        val pendingStop = PendingIntent.getService(
+            this, 2, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("AIR CONTROL X")
             .setContentText(message)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "STOP", pendingStop)
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
