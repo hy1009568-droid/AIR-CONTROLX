@@ -13,6 +13,8 @@ import android.widget.TextView
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.content.Intent
+import android.provider.Settings
 
 /**
  * System-wide AIR CONTROL X keyboard with touch entry and optional camera-driven
@@ -70,6 +72,7 @@ class AirKeyboardService : InputMethodService() {
             textSize = 10f
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, dp(20)))
+        addSmartReplyRow(root)
 
         if (!numbersMode) {
             addRow(root, listOf("q","w","e","r","t","y","u","i","o","p"))
@@ -134,6 +137,65 @@ class AirKeyboardService : InputMethodService() {
             row.addView(button, LinearLayout.LayoutParams(0, -1, weight).apply {
                 leftMargin = dp(2); rightMargin = dp(2)
             })
+        }
+    }
+
+    private fun addSmartReplyRow(root: LinearLayout) {
+        val prefs = getSharedPreferences("air_smart_reply", MODE_PRIVATE)
+        val message = prefs.getString("latest_message", null)
+        val timestamp = prefs.getLong("latest_time", 0L)
+        val fresh = !message.isNullOrBlank() && System.currentTimeMillis() - timestamp < 24L * 60L * 60L * 1000L
+
+        val title = TextView(this).apply {
+            text = if (fresh) "SMART REPLY  ·  ${prefs.getString("latest_sender", "Instagram")}" else "SMART REPLY  ·  ENABLE NOTIFICATION ACCESS"
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(120, 205, 255))
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) { }
+            }
+        }
+        root.addView(title, LinearLayout.LayoutParams(-1, dp(24)))
+
+        if (fresh) {
+            val suggestions = buildLocalSuggestions(message!!)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            root.addView(row, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
+            suggestions.forEachIndexed { index, suggestion ->
+                val chip = Button(this).apply {
+                    text = suggestion
+                    isAllCaps = false
+                    textSize = 9f
+                    minHeight = 0
+                    minWidth = 0
+                    setPadding(dp(3), 0, dp(3), 0)
+                    setTextColor(Color.WHITE)
+                    background = keyBackground(Color.rgb(35, 63, 88))
+                    setOnClickListener { currentInputConnection?.commitText(suggestion, 1) }
+                }
+                row.addView(chip, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    leftMargin = dp(2); rightMargin = dp(2)
+                })
+            }
+        }
+    }
+
+    private fun buildLocalSuggestions(message: String): List<String> {
+        val value = message.lowercase()
+        return when {
+            listOf("thank", "thanks", "thx").any { value.contains(it) } ->
+                listOf("You're welcome!", "Koi baat nahi 😄", "Anytime!")
+            listOf("hi", "hello", "hey").any { value.startsWith(it) } ->
+                listOf("Hey! Kya haal hai?", "Hey, what's up?", "Hii! How are you?")
+            listOf("meet", "coming", "plan", "when", "time").any { value.contains(it) } ->
+                listOf("Haan, sure! Time bata dena.", "Sounds good! What time?", "Plan sounds nice 😄")
+            value.contains("?") ->
+                listOf("Haan, bilkul!", "I think so, yes.", "Ek sec, confirm karke batata hoon.")
+            else ->
+                listOf("Haan, samajh gaya.", "Okay, sounds good!", "Achha, tell me more.")
         }
     }
 
