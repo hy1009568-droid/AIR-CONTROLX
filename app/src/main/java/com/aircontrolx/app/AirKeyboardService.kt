@@ -62,7 +62,7 @@ class AirKeyboardService : InputMethodService() {
         root.addView(airMode, LinearLayout.LayoutParams(-1, dp(35)).apply { bottomMargin = dp(4) })
 
         statusView = TextView(this).apply {
-            text = if (AirTypingController.airModeEnabled) "Point with index finger; long long blink to type." else "Touch keyboard ready."
+            text = if (AirTypingController.airModeEnabled) "Point with index finger; long blink to type." else "Touch keyboard ready."
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(160, 180, 200))
             textSize = 10f
@@ -155,7 +155,7 @@ class AirKeyboardService : InputMethodService() {
                 clearSelection()
                 selectedKey = hit
                 hit?.let { keyButtons[it]?.background = keyBackground(Color.rgb(0, 145, 170)) }
-                statusView?.text = hit?.let { "Selected: ${if (it == "SPACE") "SPACE" else it} · blink to type" }
+                statusView?.text = hit?.let { "Selected: ${if (it == "SPACE") "SPACE" else it} · long blink to type" }
                     ?: "Move index finger over a key."
             }
 
