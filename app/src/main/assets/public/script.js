@@ -8,6 +8,17 @@ document.addEventListener("DOMContentLoaded", function () {
   const trackingStatus = document.getElementById("tracking-status");
   const handStatus = document.getElementById("hand-status");
   const cursorToggle = document.getElementById("cursor-toggle");
+  const dashboardScreen = document.getElementById("dashboard-screen");
+  const guideScreen = document.getElementById("guide-screen");
+  const openGuideBtn = document.getElementById("open-guide");
+  const guideBackBtn = document.getElementById("guide-back");
+  function showGuide(show) {
+    if (dashboardScreen) dashboardScreen.hidden = show;
+    if (guideScreen) guideScreen.hidden = !show;
+    window.scrollTo(0, 0);
+  }
+  if (openGuideBtn) openGuideBtn.addEventListener("click", () => showGuide(true));
+  if (guideBackBtn) guideBackBtn.addEventListener("click", () => showGuide(false));
 
   let stream = null, hands = null, video = null;
   let running = false, nativeMode = false, processing = false;
