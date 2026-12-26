@@ -36,6 +36,7 @@ class AirKeyboardService : InputMethodService() {
     private var smartReplyCycle = 0
     private var smartReplyPolling = false
     private var emojiPanel: LinearLayout? = null
+    private var keyboardRowsContainer: LinearLayout? = null
     private var emojiPanelVisible = false
     private var pendingPointerX = 0f
     private var pendingPointerY = 0f
@@ -93,32 +94,21 @@ class AirKeyboardService : InputMethodService() {
         smartReplyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(smartReplyContainer, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         refreshSmartReplyRow()
-        val emojiToggle = Button(this).apply {
-            text = "☺  EMOJI"
-            isAllCaps = false
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            stateListAnimator = null
-            background = keyBackground(Color.rgb(35, 63, 88))
-            setOnClickListener {
-                emojiPanelVisible = !emojiPanelVisible
-                emojiPanel?.visibility = if (emojiPanelVisible) View.VISIBLE else View.GONE
-                text = if (emojiPanelVisible) "✕  CLOSE EMOJI" else "☺  EMOJI"
-            }
-        }
-        root.addView(emojiToggle, LinearLayout.LayoutParams(-1, dp(30)).apply { bottomMargin = dp(3) })
         addEmojiPanel(root)
+        val keyboardRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        keyboardRowsContainer = keyboardRows
+        root.addView(keyboardRows, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         if (!numbersMode) {
-            addRow(root, listOf("q","w","e","r","t","y","u","i","o","p"))
-            addRow(root, listOf("a","s","d","f","g","h","j","k","l"), horizontalPadding = 14)
-            addRow(root, listOf("⇧","z","x","c","v","b","n","m","⌫"), horizontalPadding = 2)
-            addRow(root, listOf("?123",",","SPACE",".","↵"))
+            addRow(keyboardRows, listOf("q","w","e","r","t","y","u","i","o","p"))
+            addRow(keyboardRows, listOf("a","s","d","f","g","h","j","k","l"), horizontalPadding = 14)
+            addRow(keyboardRows, listOf("⇧","z","x","c","v","b","n","m","⌫"), horizontalPadding = 2)
+            addRow(keyboardRows, listOf("?123","☺",",","SPACE",".","↵"))
         } else {
-            addRow(root, listOf("1","2","3","4","5","6","7","8","9","0"))
-            addRow(root, listOf("@","#","$","%","&","-","+","(",")","/"))
-            addRow(root, listOf("=","*","\"","'",":",";","!","?","⌫"), horizontalPadding = 2)
-            addRow(root, listOf("ABC",",","SPACE",".","↵"))
+            addRow(keyboardRows, listOf("1","2","3","4","5","6","7","8","9","0"))
+            addRow(keyboardRows, listOf("@","#","$","%","&","-","+","(",")","/"))
+            addRow(keyboardRows, listOf("=","*","\"","'",":",";","!","?","⌫"), horizontalPadding = 2)
+            addRow(keyboardRows, listOf("ABC","☺",",","SPACE",".","↵"))
         }
         return root
     }
@@ -195,7 +185,7 @@ class AirKeyboardService : InputMethodService() {
                 }
             }
             keyButtons[key] = button
-            val weight = when (key) { "SPACE" -> 4f; "?123", "ABC", "⇧", "⌫", "↵" -> 1.45f; else -> 1f }
+            val weight = when (key) { "SPACE" -> 4f; "?123", "ABC", "⇧", "⌫", "↵", "☺" -> 1.45f; else -> 1f }
             row.addView(button, LinearLayout.LayoutParams(0, -1, weight).apply {
                 leftMargin = dp(2); rightMargin = dp(2)
             })
@@ -334,9 +324,26 @@ class AirKeyboardService : InputMethodService() {
                 })
             }
         }
+        val abcRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val abcButton = Button(this).apply {
+            text = "ABC"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            background = keyBackground(Color.rgb(35, 63, 88))
+            setOnClickListener { setEmojiPanelVisible(false) }
+        }
+        abcRow.addView(abcButton, LinearLayout.LayoutParams(-1, dp(38)))
+        panel.addView(abcRow, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(3) })
         root.addView(panel, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(3)
         })
+    }
+
+    private fun setEmojiPanelVisible(visible: Boolean) {
+        emojiPanelVisible = visible
+        emojiPanel?.visibility = if (visible) View.VISIBLE else View.GONE
+        keyboardRowsContainer?.visibility = if (visible) View.GONE else View.VISIBLE
     }
 
     private fun flashButton(button: Button) {
@@ -364,35 +371,79 @@ class AirKeyboardService : InputMethodService() {
     }
 
     private fun buildLocalSuggestions(message: String, cycle: Int = 0): List<String> {
-        val value = message.lowercase()
-        val sets = when {
-            listOf("thank", "thanks", "thx").any { value.contains(it) } -> listOf(
-                listOf("You're welcome!", "Koi baat nahi 😄", "Anytime!"),
-                listOf("No worries!", "Arey it's okay 😄", "Mention not!"),
-                listOf("Always!", "Khushi hui help karke.", "No problem at all!")
+        val value = message.trim().lowercase()
+        fun has(vararg words: String) = words.any { value.contains(it) }
+        val variants = when {
+            has("thank you", "thanks", "thank u", "thx", "shukriya", "dhanyawad") -> listOf(
+                listOf("Arey, koi baat nahi! 😊", "Kabhi bhi, happy to help 😄", "You're welcome! Happy to help."),
+                listOf("Isme thanks ki kya baat! 😄", "No worries, anytime!", "No problem at all!"),
+                listOf("Mention mat karo 😊", "Always, bata dena agar kuch chahiye.", "Glad I could help!")
             )
-            listOf("hi", "hello", "hey").any { value.startsWith(it) } -> listOf(
-                listOf("Hey! Kya haal hai?", "Hey, what's up?", "Hii! How are you?"),
-                listOf("Hii! Kya chal raha?", "Hello! How's your day?", "Heyy 😄"),
-                listOf("Hey! Long time!", "All good? You tell.", "Hii, bolo!")
+            has("sorry", "my bad", "apologies", "maaf", "galti") -> listOf(
+                listOf("Koi baat nahi, chill karo 😊", "It's okay, hota hai.", "No worries, it's alright."),
+                listOf("Arey koi issue nahi!", "Chhodo, all good 😄", "It's completely fine."),
+                listOf("Sab theek hai, tension mat lo.", "No problem, we're good.", "That's alright, don't worry.")
             )
-            listOf("meet", "coming", "plan", "when", "time").any { value.contains(it) } -> listOf(
-                listOf("Haan, sure! Time bata dena.", "Sounds good! What time?", "Plan sounds nice 😄"),
-                listOf("I'm in!", "Haan bilkul, kab?", "Let's plan it."),
-                listOf("Works for me.", "Haan, details bhej do.", "Sure, place bhi bata dena.")
+            Regex("^(hi|hii+|hello|hey|heyy+|namaste|hola)(\\b|\\s|[!.])").containsMatchIn(value) -> listOf(
+                listOf("Heyy! Kya haal hai? 😊", "Hii! Kya chal raha hai?", "Hey! How are you doing?"),
+                listOf("Arey hello! Sab badhiya?", "Heyy, bolo kya scene hai 😄", "Hi! What's up?"),
+                listOf("Hii! Kaise ho?", "Hello! Batao, kya chal raha?", "Hey there! How's it going?")
             )
-            value.contains("?") -> listOf(
-                listOf("Haan, bilkul!", "I think so, yes.", "Ek sec, confirm karke batata hoon."),
-                listOf("Good question 😅", "Maybe, let me check.", "Haan, mostly."),
-                listOf("Not sure yet.", "I'll let you know.", "Kya tumhe kya lagta hai?")
+            has("how are you", "how r u", "how're you", "kaise ho", "kaisi ho", "kya haal", "sab badhiya") -> listOf(
+                listOf("Main badhiya! Tum batao 😊", "Sab mast, tum kaise ho?", "I'm doing well, how about you?"),
+                listOf("All good yahan! Tum sunao 😄", "Badhiya, aaj tumhara din kaisa hai?", "Doing great! How are things with you?"),
+                listOf("Mast! Tumhara kya haal hai?", "I'm good, thanks for asking!", "Pretty good! And you?")
             )
-            else -> listOf(
-                listOf("Haan, samajh gaya.", "Okay, sounds good!", "Achha, tell me more."),
-                listOf("Achhaaa 😄", "Ohh, got it.", "Phir kya hua?"),
-                listOf("That's interesting!", "Haan, sahi hai.", "I get your point.")
+            has("where are you", "kahan ho", "kidhar ho", "reached", "pahunch") -> listOf(
+                listOf("Abhi yahin hoon, tum kahan ho?", "Bas aa raha/rahi hoon, thoda time lagega.", "I'm nearby; where are you?"),
+                listOf("Location bhej do, main check karta/karti hoon.", "Thodi der mein pahunchta/pahunchti hoon.", "Where are you right now?"),
+                listOf("Abhi raste mein hoon, update deta/deti hoon.", "Tum apni location share kar do.", "I'm on my way; I'll update you.")
             )
+            has("call me", "phone kar", "call kar", "ring me") -> listOf(
+                listOf("Haan, thodi der mein call karta/karti hoon.", "Abhi busy hoon, free hoke call karun?", "Sure, I'll call you in a bit."),
+                listOf("Okay, 5 minute mein call karta/karti hoon.", "Abhi baat kar sakte hain kya?", "Can I call you shortly?"),
+                listOf("Haan, call karunga/karungi.", "Tum call kar lo, main pick karta/karti hoon.", "I'll give you a call soon.")
+            )
+            has("meet", "hangout", "plan", "coming", "aana", "milte", "kab free", "free ho") -> listOf(
+                listOf("Haan bilkul! Kab aur kahan milna hai? 😊", "Sounds good, time bata dena.", "I'm in! What time works for you?"),
+                listOf("Done! Place decide kar lo 😄", "Haan, mera plan ban sakta hai.", "That works for me. Let's decide a time."),
+                listOf("Chalo, plan fix karte hain!", "Main check karke confirm karta/karti hoon.", "Sure, let's make a plan.")
+            )
+            has("love this", "nice pic", "looking good", "awesome", "amazing", "mast hai", "badhiya", "sahi lag") -> listOf(
+                listOf("Thank youu! 😊", "Arey thanks, achha laga sunke!", "Thank you! That means a lot."),
+                listOf("Shukriya! 😄", "Haha thanks yaar!", "Thanks, glad you liked it!"),
+                listOf("Aww, thank you!", "Thanks! Tumhe pasand aaya, bas 😄", "Really appreciate that!")
+            )
+            has("miss you", "yaad aa", "long time") -> listOf(
+                listOf("Arey, kaafi time ho gaya! Kya haal hai? 😊", "Haan yaar, kab mil rahe hain?", "It's been a while! How have you been?"),
+                listOf("Sach mein, bahut din ho gaye 😄", "Chalo jaldi catch up karte hain.", "We should catch up soon!"),
+                listOf("Tum sunao, sab kaisa chal raha?", "Haan, baat karte hain jaldi.", "I've missed catching up with you!")
+            )
+            value.endsWith("?") || Regex("^(what|why|when|where|who|how|can|could|would|will|do|does|did|is|are|am|should)\\b").containsMatchIn(value) -> listOf(
+                listOf("Achha question hai, ek sec sochne do 😅", "Mere hisaab se haan, but confirm kar leta/leti hoon.", "Good question. Let me think about it."),
+                listOf("Haan, possible hai! Tum kya sochte ho?", "Pakka nahi, check karke batata/batati hoon.", "I'm not completely sure yet; let me check."),
+                listOf("Iske baare mein thoda aur batao?", "Depends karta hai, context kya hai?", "Could you share a little more context?")
+            )
+            has("good night", "gn", "shubh ratri") -> listOf(
+                listOf("Good night! Achhe se sona 😊", "Shubh ratri, kal baat karte hain.", "Good night! Sleep well."),
+                listOf("Night night! Take care 😄", "Tum bhi rest karo, good night!", "Have a peaceful night!"),
+                listOf("Kal milte hain, good night.", "Sweet dreams!", "Good night, talk tomorrow.")
+            )
+            has("good morning", "gm", "suprabhat") -> listOf(
+                listOf("Good morning! Aaj ka din mast ho 😊", "Morning! Kya haal hai?", "Good morning! Hope you have a great day."),
+                listOf("Utho ji, good morning 😄", "Morning! Aaj kya plans hain?", "Morning! How's your day starting?"),
+                listOf("Good morning! Sab badhiya?", "Have a great day ahead!", "Wishing you a lovely morning!")
+            )
+            else -> {
+                val excerpt = message.trim().replace(Regex("\\s+"), " ").take(42)
+                listOf(
+                    listOf("Achha, samajh gaya/gayi. $excerpt", "Ohh achha! Iske baare mein aur batao 😊", "I see what you mean. Tell me more."),
+                    listOf("Haan, got it! Aage kya hua?", "Achhaaa, phir? 😄", "Got it. What happened next?"),
+                    listOf("Hmm, samajh aaya. Tum kya sochte ho?", "Achha, ye toh interesting hai!", "That's interesting. What do you think?")
+                )
+            }
         }
-        return sets[cycle.coerceIn(0, 2)]
+        return variants[cycle.coerceIn(0, 2)]
     }
 
     private fun onAirPointer(cameraX: Float, cameraY: Float) {
@@ -477,6 +528,7 @@ class AirKeyboardService : InputMethodService() {
                 if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) ic.performEditorAction(action)
                 else ic.commitText("\n", 1)
             }
+            "☺" -> setEmojiPanelVisible(!emojiPanelVisible)
             "?123", "ABC" -> { numbersMode = !numbersMode; setInputView(onCreateInputView()) }
             else -> {
                 ic.commitText(if (shifted) key.uppercase() else key, 1)
