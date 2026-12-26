@@ -15,7 +15,7 @@ import android.os.Looper
 
 /**
  * System-wide AIR CONTROL X keyboard with touch entry and optional camera-driven
- * index-finger pointing + thumb/index pinch selection.
+ * index-finger pointing + long-blink selection.
  */
 class AirKeyboardService : InputMethodService() {
     private var shifted = false
@@ -24,7 +24,7 @@ class AirKeyboardService : InputMethodService() {
     private var statusView: TextView? = null
     private val keyButtons = linkedMapOf<String, Button>()
     private var selectedKey: String? = null
-    private var pinchWasDown = false
+    private var blinkWasDown = false
 
     override fun onCreateInputView(): View {
         keyButtons.clear()
@@ -45,24 +45,24 @@ class AirKeyboardService : InputMethodService() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(24)))
 
         val airMode = Button(this).apply {
-            text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  PINCH TO TYPE" else "ENABLE AIR MODE"
+            text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  LONG BLINK TO TYPE" else "ENABLE AIR MODE"
             isAllCaps = false
             textSize = 11f
             setTextColor(Color.WHITE)
             background = keyBackground(if (AirTypingController.airModeEnabled) Color.rgb(0, 115, 130) else Color.rgb(35, 63, 88))
             setOnClickListener {
                 AirTypingController.airModeEnabled = !AirTypingController.airModeEnabled
-                pinchWasDown = false
+                blinkWasDown = false
                 updateAirModeLabel(this)
                 statusView?.text = if (AirTypingController.airModeEnabled)
-                    "Point with index finger; pinch thumb + index to type."
+                    "Point with index finger; close both eyes for 0.5s to type."
                 else "Touch keyboard ready."
             }
         }
         root.addView(airMode, LinearLayout.LayoutParams(-1, dp(35)).apply { bottomMargin = dp(4) })
 
         statusView = TextView(this).apply {
-            text = if (AirTypingController.airModeEnabled) "Point with index finger; pinch to type." else "Touch keyboard ready."
+            text = if (AirTypingController.airModeEnabled) "Point with index finger; long long blink to type." else "Touch keyboard ready."
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(160, 180, 200))
             textSize = 10f
@@ -78,7 +78,7 @@ class AirKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        AirTypingController.attach { x, y, pinch -> onAirPointer(x, y, pinch) }
+        AirTypingController.attach { x, y, blink -> onAirPointer(x, y, blink) }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -92,7 +92,7 @@ class AirKeyboardService : InputMethodService() {
     }
 
     private fun updateAirModeLabel(button: Button) {
-        button.text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  PINCH TO TYPE" else "ENABLE AIR MODE"
+        button.text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  LONG BLINK TO TYPE" else "ENABLE AIR MODE"
         button.background = keyBackground(if (AirTypingController.airModeEnabled) Color.rgb(0, 115, 130) else Color.rgb(35, 63, 88))
     }
 
@@ -124,10 +124,10 @@ class AirKeyboardService : InputMethodService() {
         }
     }
 
-    private fun onAirPointer(cameraX: Float, cameraY: Float, pinch: Boolean) {
+    private fun onAirPointer(cameraX: Float, cameraY: Float, blink: Boolean) {
         mainHandler.post {
             if (!AirTypingController.airModeEnabled) {
-                pinchWasDown = false
+                blinkWasDown = false
                 clearSelection()
                 return@post
             }
@@ -155,15 +155,15 @@ class AirKeyboardService : InputMethodService() {
                 clearSelection()
                 selectedKey = hit
                 hit?.let { keyButtons[it]?.background = keyBackground(Color.rgb(0, 145, 170)) }
-                statusView?.text = hit?.let { "Selected: ${if (it == "SPACE") "SPACE" else it} · pinch to type" }
+                statusView?.text = hit?.let { "Selected: ${if (it == "SPACE") "SPACE" else it} · blink to type" }
                     ?: "Move index finger over a key."
             }
 
-            if (pinch && !pinchWasDown && selectedKey != null) {
+            if (blink && !blinkWasDown && selectedKey != null) {
                 handleKey(selectedKey!!)
-                statusView?.text = "Typed: ${selectedKey}"
+                statusView?.text = "Typed: ${selectedKey} · blink again for next key"
             }
-            pinchWasDown = pinch
+            blinkWasDown = blink
         }
     }
 
