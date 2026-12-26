@@ -25,6 +25,8 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.PI
+import android.view.Surface
+import android.view.WindowManager
 
 class BackgroundGestureService : LifecycleService() {
     private var cameraProvider: ProcessCameraProvider? = null
@@ -199,11 +201,20 @@ class BackgroundGestureService : LifecycleService() {
                         landmarks[13].x() + landmarks[17].x()) / 4f
                     val palmY = (landmarks[5].y() + landmarks[9].y() +
                         landmarks[13].y() + landmarks[17].y()) / 4f
-                    // Front camera feed is rotated relative to the screen on this device.
-                    // Swap axes and invert both so hand movement maps naturally:
-                    // hand right -> cursor right, hand up -> cursor up.
-                    val targetX = (1f - palmY).coerceIn(0.02f, 0.98f)
-                    val targetY = (1f - palmX).coerceIn(0.03f, 0.97f)
+                    // Base mapping calibrated for portrait orientation. Apply the
+                    // current Android display rotation so the pointer follows the screen
+                    // when the phone switches between portrait and landscape.
+                    val baseX = (1f - palmY).coerceIn(0.02f, 0.98f)
+                    val baseY = (1f - palmX).coerceIn(0.03f, 0.97f)
+                    val displayRotation = (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
+                    val rotated = when (displayRotation) {
+                        Surface.ROTATION_90 -> (1f - baseY) to baseX
+                        Surface.ROTATION_180 -> (1f - baseX) to (1f - baseY)
+                        Surface.ROTATION_270 -> baseY to (1f - baseX)
+                        else -> baseX to baseY
+                    }
+                    val targetX = rotated.first.coerceIn(0.02f, 0.98f)
+                    val targetY = rotated.second.coerceIn(0.03f, 0.97f)
                     if (!cursorFilterReady) {
                         filteredCursorX = targetX
                         filteredCursorY = targetY
