@@ -186,8 +186,11 @@ class BackgroundGestureService : LifecycleService() {
                         landmarks[13].x() + landmarks[17].x()) / 4f
                     val palmY = (landmarks[5].y() + landmarks[9].y() +
                         landmarks[13].y() + landmarks[17].y()) / 4f
-                    val targetX = (1f - palmX).coerceIn(0.02f, 0.98f)
-                    val targetY = palmY.coerceIn(0.03f, 0.97f)
+                    // Front camera feed is rotated relative to the screen on this device.
+                    // Swap axes and invert both so hand movement maps naturally:
+                    // hand right -> cursor right, hand up -> cursor up.
+                    val targetX = (1f - palmY).coerceIn(0.02f, 0.98f)
+                    val targetY = (1f - palmX).coerceIn(0.03f, 0.97f)
                     if (!cursorFilterReady) {
                         filteredCursorX = targetX
                         filteredCursorY = targetY
