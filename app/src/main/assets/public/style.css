@@ -281,7 +281,7 @@ button.toggle-button.is-on {
 .guide-intro{color:#9bb3bd;font-size:12px;line-height:1.6;margin:-10px 0 18px}
 .gesture-card{display:grid;grid-template-columns:112px 1fr;align-items:center;gap:14px;margin:12px 0;padding:12px;background:#0b1720;border:1px solid #163642;border-radius:15px}
 .gesture-art{min-height:105px;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#10313b,#07121c 75%);border:1px solid #164653;border-radius:12px}
-.gesture-art svg{width:100%;max-width:112px;height:100px}.gesture-art span{position:absolute;right:5px;bottom:3px;color:#00eaff;font-size:19px}
+.gesture-art svg{width:100%;max-width:112px;height:108px;filter:drop-shadow(0 5px 4px rgba(0,0,0,.28))}.gesture-art span{position:absolute;right:5px;bottom:3px;color:#00eaff;font-size:19px}
 .gesture-card b{display:block;color:#00eaff;font-size:10px;line-height:1.5;letter-spacing:.6px}
 .gesture-card p,.guide-note p{color:#a4bac2;font-size:11px;line-height:1.55;margin-top:7px}
 .guide-note{margin-top:18px;padding:15px;border:1px solid #806b2b;border-radius:13px;background:#211d10}.guide-note b{color:#ffd66b;font-size:10px;letter-spacing:2px}
