@@ -16,7 +16,7 @@
     <div class="status"><i></i> SYSTEM READY</div>
   </header>
 
-  <main>
+  <main id="dashboard-screen">
     <p class="eyebrow">TOUCHLESS CONTROL SYSTEM</p>
     <h1>Control<br><span>Beyond Touch.</span></h1>
 
@@ -71,17 +71,17 @@
       <button type="button" id="cursor-toggle" class="toggle-button" aria-pressed="true">CURSOR: ON</button>
     </section>
 
-    <section class="how-to">
-      <p class="section-kicker">QUICK GUIDE</p>
-      <h3>HOW TO USE</h3>
-      <div class="guide-item"><b>01 · Start</b><span>Tap INITIALIZE SYSTEM. Allow camera access and enable AIR CONTROL X under Android Accessibility for phone-wide gestures.</span></div>
-      <div class="guide-item"><b>02 · Move cursor</b><span>Show an open palm and move your hand. The cursor follows your palm.</span></div>
-      <div class="guide-item"><b>03 · Click</b><span>Make a fist to hold the cursor, then open your palm to click at that position.</span></div>
-      <div class="guide-item"><b>04 · Scroll / swipe</b><span>Hold one finger up: index = up, little = down, middle = left, ring = right. Keep the other fingers folded.</span></div>
-      <div class="guide-item"><b>05 · Cursor switch</b><span>Use CURSOR ON/OFF above. OFF hides the pointer and disables cursor clicking; finger swipes keep working.</span></div>
-    </section>
+    <button type="button" id="open-guide" class="secondary guide-open">HOW TO USE · GESTURE GUIDE</button>
 
     <p class="footer">AIR CONTROL X · PROJECT ERA</p>
+  </main>
+
+  <main id="guide-screen" class="guide-screen" hidden>
+    <button type="button" id="guide-back" class="secondary guide-back">← BACK TO DASHBOARD</button>
+    <p class="eyebrow">VISUAL INSTRUCTIONS</p><h1>How to<br><span>Use AIR CONTROL X.</span></h1>
+    <p class="guide-intro">Camera ke saamne ek time par sirf required gesture dikhayein.</p>
+    <article class="gesture-card"><div class="gesture-art"><svg viewBox="0 0 120 130" role="img" aria-label="OPEN PALM hand gesture"><path d="M10 110 L10 55 Q10 45 20 45 L30 65 L30 20 Q30 8 40 8 Q50 8 50 20 L50 60 L58 32 Q62 22 72 27 Q80 31 76 42 L70 75 L82 56 Q90 49 96 58 L82 100 Q75 120 55 120 L30 120 Z" fill="#0c2632" stroke="#00eaff" stroke-width="4" stroke-linejoin="round"/></svg><span>✋</span></div><div><b>OPEN PALM · CURSOR MOVE</b><p>Chaar ungliyan kholkar palm dikhayein. Haath jidhar move karoge, cursor udhar chalega.</p></div></article><article class="gesture-card"><div class="gesture-art"><svg viewBox="0 0 120 130" role="img" aria-label="FIST hand gesture"><path d="M15 55 L15 25 Q15 12 27 12 Q39 12 39 25 L39 50 L43 18 Q45 5 57 8 Q68 10 65 25 L63 52 L72 28 Q78 18 88 25 Q96 30 90 45 L84 62 Q100 50 108 62 Q113 70 105 82 L90 108 Q82 120 65 120 L35 120 Z" fill="#0c2632" stroke="#00eaff" stroke-width="4" stroke-linejoin="round"/></svg><span>✊</span></div><div><b>FIST · HOLD / CLICK</b><p>Mutthi band karo to cursor hold hoga. Palm dobara kholne par us jagah click hoga.</p></div></article><article class="gesture-card"><div class="gesture-art"><svg viewBox="0 0 120 130" role="img" aria-label="INDEX FINGER hand gesture"><path d="M25 110 L15 85 Q10 72 22 68 L35 80 L35 20 Q35 5 48 5 Q61 5 61 20 L61 65 L72 50 Q82 42 90 52 L82 95 Q78 120 58 120 Z" fill="#0c2632" stroke="#00eaff" stroke-width="4" stroke-linejoin="round"/></svg><span>↑</span></div><div><b>INDEX FINGER · SCROLL UP</b><p>Sirf index finger seedhi rakhein, baaki fold. Screen upar scroll hogi.</p></div></article><article class="gesture-card"><div class="gesture-art"><svg viewBox="0 0 120 130" role="img" aria-label="LITTLE FINGER hand gesture"><path d="M25 110 L15 85 Q10 72 22 68 L35 80 L40 48 Q43 35 55 40 Q65 44 60 58 L57 78 L75 52 Q84 43 93 53 L82 95 Q78 120 58 120 Z" fill="#0c2632" stroke="#00eaff" stroke-width="4" stroke-linejoin="round"/></svg><span>↓</span></div><div><b>LITTLE FINGER · SCROLL DOWN</b><p>Sirf chhoti ungli seedhi rakhein, baaki fold. Screen neeche scroll hogi.</p></div></article><article class="gesture-card"><div class="gesture-art"><svg viewBox="0 0 120 130" role="img" aria-label="MIDDLE FINGER hand gesture"><path d="M25 110 L15 85 Q10 72 22 68 L35 80 L38 20 Q38 5 51 5 Q64 5 64 20 L63 70 L75 52 Q85 44 93 54 L82 95 Q78 120 58 120 Z" fill="#0c2632" stroke="#00eaff" stroke-width="4" stroke-linejoin="round"/></svg><span>←</span></div><div><b>MIDDLE FINGER · SWIPE LEFT</b><p>Sirf middle finger seedhi rakhein. Left swipe action trigger hoga.</p></div></article><article class="gesture-card"><div class="gesture-art"><svg viewBox="0 0 120 130" role="img" aria-label="RING FINGER hand gesture"><path d="M25 110 L15 85 Q10 72 22 68 L35 80 L40 30 Q40 15 53 15 Q66 15 65 30 L63 70 L75 52 Q85 44 93 54 L82 95 Q78 120 58 120 Z" fill="#0c2632" stroke="#00eaff" stroke-width="4" stroke-linejoin="round"/></svg><span>→</span></div><div><b>RING FINGER · SWIPE RIGHT</b><p>Sirf ring finger seedhi rakhein. Right swipe action trigger hoga.</p></div></article>
+    <div class="guide-note"><b>IMPORTANT</b><p>Phone-wide gestures ke liye ENABLE PHONE SCROLL dabakar Android Accessibility settings mein AIR CONTROL X enable karein. Cursor OFF par pointer hide hoga, finger swipes active rahenge.</p></div>
   </main>
 </div>
 
