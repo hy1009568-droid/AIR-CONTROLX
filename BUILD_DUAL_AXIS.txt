@@ -1,2 +1,0 @@
-AIR CONTROL X stable gesture detection build trigger.
-Filters landmark jitter, requires a consistent dominant direction across multiple frames, and adds a clearer movement threshold before sending a swipe.

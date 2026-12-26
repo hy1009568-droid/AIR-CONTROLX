@@ -11,14 +11,19 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 class GestureAccessibilityService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var cursorView: CursorView? = null
-    private var cursorX = 0f
-    private var cursorY = 0f
-    private var cursorVisible = false
+    @Volatile private var cursorX = 0f
+    @Volatile private var cursorY = 0f
+    @Volatile private var cursorVisible = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val cursorUpdatePending = AtomicBoolean(false)
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
@@ -30,6 +35,8 @@ class GestureAccessibilityService : AccessibilityService() {
     }
 
     fun showCursor(show: Boolean) {
+        if (show && cursorVisible) return
+        if (!show && !cursorVisible && cursorView == null) return
         runOnUiThreadCompat {
             if (show) {
                 if (cursorView == null) {
@@ -68,12 +75,16 @@ class GestureAccessibilityService : AccessibilityService() {
         val metrics = resources.displayMetrics
         cursorX = normalizedX.coerceIn(0.03f, 0.97f) * metrics.widthPixels
         cursorY = normalizedY.coerceIn(0.04f, 0.96f) * metrics.heightPixels
-        runOnUiThreadCompat {
-            val view = cursorView ?: return@runOnUiThreadCompat
-            val params = view.layoutParams as? WindowManager.LayoutParams ?: return@runOnUiThreadCompat
-            params.x = (cursorX - 19f).roundToInt()
-            params.y = (cursorY - 19f).roundToInt()
-            try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) { }
+        // Coalesce camera-frame updates: never queue a long backlog on the UI thread.
+        if (cursorUpdatePending.compareAndSet(false, true)) {
+            mainHandler.post {
+                cursorUpdatePending.set(false)
+                val view = cursorView ?: return@post
+                val params = view.layoutParams as? WindowManager.LayoutParams ?: return@post
+                params.x = (cursorX - 19f).roundToInt()
+                params.y = (cursorY - 19f).roundToInt()
+                try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) { }
+            }
         }
     }
 

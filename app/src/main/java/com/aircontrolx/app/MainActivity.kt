@@ -94,6 +94,17 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun scroll(direction: String): Boolean =
             GestureAccessibilityService.instance?.scroll(direction) ?: false
+
+        @JavascriptInterface fun isCursorEnabled(): Boolean =
+            getSharedPreferences("air_control_x_settings", MODE_PRIVATE)
+                .getBoolean("cursor_enabled", true)
+
+        @JavascriptInterface fun setCursorEnabled(enabled: Boolean): Boolean {
+            getSharedPreferences("air_control_x_settings", MODE_PRIVATE)
+                .edit().putBoolean("cursor_enabled", enabled).apply()
+            if (!enabled) runOnUiThread { GestureAccessibilityService.instance?.showCursor(false) }
+            return true
+        }
     }
 
     private fun startGestureService() {

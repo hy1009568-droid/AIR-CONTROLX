@@ -130,7 +130,7 @@ class BackgroundGestureService : LifecycleService() {
                     // MediaPipe consumes a Bitmap. RGBA output avoids unsupported YUV bitmap conversions.
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setTargetResolution(android.util.Size(480, 360))
+                    .setTargetResolution(android.util.Size(320, 240))
                     .build()
                 analysis.setAnalyzer(cameraExecutor) { imageProxy -> analyzeFrame(imageProxy) }
                 provider.unbindAll()
@@ -179,7 +179,20 @@ class BackgroundGestureService : LifecycleService() {
                 val fist = !indexUp && !middleUp && !ringUp && !littleUp
                 val accessibility = GestureAccessibilityService.instance
 
+                val cursorEnabled = getSharedPreferences("air_control_x_settings", MODE_PRIVATE)
+                    .getBoolean("cursor_enabled", true)
+
                 if (openPalm) {
+                    if (!cursorEnabled) {
+                        accessibility?.showCursor(false)
+                        cursorWasFist = false
+                        candidateFingerGesture = null
+                        candidateFingerFrames = 0
+                        neutralFingerFrames = 0
+                        lastFingerGesture = null
+                        showTrackingStatus("Cursor OFF: finger swipes remain active.")
+                        return
+                    }
                     // Use the MCP line as the palm centre; wrist-based averaging makes
                     // cursor movement feel sluggish and pulls it toward the wrist.
                     val palmX = (landmarks[5].x() + landmarks[9].x() +
@@ -197,8 +210,8 @@ class BackgroundGestureService : LifecycleService() {
                         cursorFilterReady = true
                     } else {
                         // Low-pass filter removes frame-to-frame landmark jitter.
-                        filteredCursorX += (targetX - filteredCursorX) * 0.32f
-                        filteredCursorY += (targetY - filteredCursorY) * 0.32f
+                        filteredCursorX += (targetX - filteredCursorX) * 0.48f
+                        filteredCursorY += (targetY - filteredCursorY) * 0.48f
                     }
                     if (cursorWasFist) {
                         val clicked = accessibility?.clickCursor() == true
@@ -217,13 +230,18 @@ class BackgroundGestureService : LifecycleService() {
                 }
 
                 if (fist) {
-                    accessibility?.showCursor(true)
-                    cursorWasFist = true
+                    if (cursorEnabled) {
+                        accessibility?.showCursor(true)
+                        cursorWasFist = true
+                    } else {
+                        accessibility?.showCursor(false)
+                        cursorWasFist = false
+                    }
                     candidateFingerGesture = null
                     candidateFingerFrames = 0
                     neutralFingerFrames = 0
                     lastFingerGesture = null
-                    showTrackingStatus("Fist: cursor held. Open palm to click.")
+                    showTrackingStatus(if (cursorEnabled) "Fist: cursor held. Open palm to click." else "Cursor OFF: fist has no cursor action.")
                     return
                 }
 

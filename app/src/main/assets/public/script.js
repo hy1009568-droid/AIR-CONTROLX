@@ -7,10 +7,24 @@ document.addEventListener("DOMContentLoaded", function () {
   const cameraIcon = document.querySelector(".camera-icon");
   const trackingStatus = document.getElementById("tracking-status");
   const handStatus = document.getElementById("hand-status");
+  const cursorToggle = document.getElementById("cursor-toggle");
 
   let stream = null, hands = null, video = null;
   let running = false, nativeMode = false, processing = false;
   let lastX = null, lastY = null, lastSwipe = 0, animationId = null;
+  let cursorEnabled = true;
+
+  function renderCursorToggle(enabled) {
+    cursorEnabled = !!enabled;
+    if (!cursorToggle) return;
+    cursorToggle.textContent = cursorEnabled ? "CURSOR: ON" : "CURSOR: OFF";
+    cursorToggle.classList.toggle("is-on", cursorEnabled);
+    cursorToggle.setAttribute("aria-pressed", String(cursorEnabled));
+  }
+
+  if (window.AndroidBridge && typeof window.AndroidBridge.isCursorEnabled === "function") {
+    try { renderCursorToggle(window.AndroidBridge.isCursorEnabled()); } catch (_) { renderCursorToggle(true); }
+  }
 
   function status(title, subtitle) {
     cameraText.textContent = title;
@@ -157,6 +171,19 @@ document.addEventListener("DOMContentLoaded", function () {
       stream = null; video = null; hands = null; running = false;
       startBtn.textContent = "RETRY";
     } finally { startBtn.disabled = false; }
+  }
+
+  if (cursorToggle) {
+    cursorToggle.addEventListener("click", function() {
+      const next = !cursorEnabled;
+      if (window.AndroidBridge && typeof window.AndroidBridge.setCursorEnabled === "function") {
+        const saved = window.AndroidBridge.setCursorEnabled(next);
+        if (saved) renderCursorToggle(next);
+      } else {
+        renderCursorToggle(next);
+        status("ANDROID APP REQUIRED", "CURSOR SETTINGS APPLY IN THE APK");
+      }
+    });
   }
 
   if (accessibilityBtn) {
