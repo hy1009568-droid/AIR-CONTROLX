@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -38,6 +39,14 @@ class AirKeyboardService : InputMethodService() {
     private var pendingPointerX = 0f
     private var pendingPointerY = 0f
     private var pointerUpdatePosted = false
+    private var backspaceHeld = false
+    private val backspaceRepeat = object : Runnable {
+        override fun run() {
+            if (!backspaceHeld) return
+            currentInputConnection?.deleteSurroundingText(1, 0)
+            mainHandler.postDelayed(this, 55L)
+        }
+    }
     
     override fun onCreateInputView(): View {
         keyButtons.clear()
@@ -126,6 +135,8 @@ class AirKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        backspaceHeld = false
+        mainHandler.removeCallbacks(backspaceRepeat)
         stopSmartReplyPolling()
         AirTypingController.detach()
         super.onDestroy()
@@ -158,7 +169,29 @@ class AirKeyboardService : InputMethodService() {
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 background = keyBackground(if (key in listOf("⇧","⌫","↵","?123","ABC")) Color.rgb(35, 63, 88) else Color.rgb(28, 38, 52))
-                setOnClickListener { handleKey(key) }
+                if (key == "⌫") {
+                    setOnTouchListener { view, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                backspaceHeld = true
+                                flashKey("⌫")
+                                currentInputConnection?.deleteSurroundingText(1, 0)
+                                mainHandler.removeCallbacks(backspaceRepeat)
+                                mainHandler.postDelayed(backspaceRepeat, 380L)
+                                true
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                backspaceHeld = false
+                                mainHandler.removeCallbacks(backspaceRepeat)
+                                view.performClick()
+                                true
+                            }
+                            else -> true
+                        }
+                    }
+                } else {
+                    setOnClickListener { handleKey(key) }
+                }
             }
             keyButtons[key] = button
             val weight = when (key) { "SPACE" -> 4f; "?123", "ABC", "⇧", "⌫", "↵" -> 1.45f; else -> 1f }
