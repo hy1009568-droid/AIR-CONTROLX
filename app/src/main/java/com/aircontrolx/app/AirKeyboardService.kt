@@ -87,7 +87,7 @@ class AirKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        AirTypingController.attach { x, y -> onAirPointer(x, y) }
+        AirTypingController.attach { x, y, _ -> onAirPointer(x, y) }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -101,7 +101,7 @@ class AirKeyboardService : InputMethodService() {
     }
 
     private fun updateAirModeLabel(button: Button) {
-        button.text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  LONG BLINK TO TYPE" else "ENABLE AIR MODE"
+        button.text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  INDEX HOLD TO TYPE" else "ENABLE AIR MODE"
         button.background = keyBackground(if (AirTypingController.airModeEnabled) Color.rgb(0, 115, 130) else Color.rgb(35, 63, 88))
     }
 
@@ -184,7 +184,7 @@ class AirKeyboardService : InputMethodService() {
 
     private fun clearSelection() {
         selectedKey?.let { key ->
-            val special = key in listOf("⇧","⌫","↵","?123")
+            val special = key in listOf("⇧","⌫","↵","?123","ABC")
             keyButtons[key]?.background = keyBackground(
                 if (special) Color.rgb(35, 63, 88) else Color.rgb(28, 38, 52)
             )
