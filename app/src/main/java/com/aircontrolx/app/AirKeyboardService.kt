@@ -30,6 +30,12 @@ class AirKeyboardService : InputMethodService() {
     private var statusView: TextView? = null
     private val keyButtons = linkedMapOf<String, Button>()
     private var selectedKey: String? = null
+    private var smartReplyContainer: LinearLayout? = null
+    private var smartReplySignature: String? = null
+    private var smartReplyPolling = false
+    private var pendingPointerX = 0f
+    private var pendingPointerY = 0f
+    private var pointerUpdatePosted = false
     
     override fun onCreateInputView(): View {
         keyButtons.clear()
@@ -72,7 +78,10 @@ class AirKeyboardService : InputMethodService() {
             textSize = 10f
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, dp(20)))
-        addSmartReplyRow(root)
+        smartReplyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(smartReplyContainer, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
+        refreshSmartReplyRow()
+        addEmojiRow(root)
 
         if (!numbersMode) {
             addRow(root, listOf("q","w","e","r","t","y","u","i","o","p"))
@@ -91,14 +100,17 @@ class AirKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         AirTypingController.attach { x, y, _ -> onAirPointer(x, y) }
+        startSmartReplyPolling()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        stopSmartReplyPolling()
         AirTypingController.detach()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
+        stopSmartReplyPolling()
         AirTypingController.detach()
         super.onDestroy()
     }
@@ -140,14 +152,39 @@ class AirKeyboardService : InputMethodService() {
         }
     }
 
-    private fun addSmartReplyRow(root: LinearLayout) {
+    private fun startSmartReplyPolling() {
+        if (smartReplyPolling) return
+        smartReplyPolling = true
+        mainHandler.post(smartReplyRefreshRunnable)
+    }
+
+    private fun stopSmartReplyPolling() {
+        smartReplyPolling = false
+        mainHandler.removeCallbacks(smartReplyRefreshRunnable)
+    }
+
+    private val smartReplyRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!smartReplyPolling) return
+            refreshSmartReplyRow()
+            mainHandler.postDelayed(this, 450L)
+        }
+    }
+
+    private fun refreshSmartReplyRow() {
+        val container = smartReplyContainer ?: return
         val prefs = getSharedPreferences("air_smart_reply", MODE_PRIVATE)
         val message = prefs.getString("latest_message", null)
         val timestamp = prefs.getLong("latest_time", 0L)
+        val sender = prefs.getString("latest_sender", "Instagram").orEmpty()
         val fresh = !message.isNullOrBlank() && System.currentTimeMillis() - timestamp < 24L * 60L * 60L * 1000L
+        val signature = if (fresh) "$timestamp|$sender|$message" else "empty"
+        if (signature == smartReplySignature) return
+        smartReplySignature = signature
+        container.removeAllViews()
 
         val title = TextView(this).apply {
-            text = if (fresh) "SMART REPLY  ·  ${prefs.getString("latest_sender", "Instagram")}" else "SMART REPLY  ·  ENABLE NOTIFICATION ACCESS"
+            text = if (fresh) "SMART REPLY  ·  $sender" else "SMART REPLY  ·  WAITING FOR INSTAGRAM MESSAGE"
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(120, 205, 255))
             textSize = 10f
@@ -158,13 +195,12 @@ class AirKeyboardService : InputMethodService() {
                 } catch (_: Exception) { }
             }
         }
-        root.addView(title, LinearLayout.LayoutParams(-1, dp(24)))
+        container.addView(title, LinearLayout.LayoutParams(-1, dp(22)))
 
         if (fresh) {
-            val suggestions = buildLocalSuggestions(message!!)
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-            root.addView(row, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(4) })
-            suggestions.forEachIndexed { index, suggestion ->
+            container.addView(row, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(3) })
+            buildLocalSuggestions(message!!).forEach { suggestion ->
                 val chip = Button(this).apply {
                     text = suggestion
                     isAllCaps = false
@@ -174,12 +210,41 @@ class AirKeyboardService : InputMethodService() {
                     setPadding(dp(3), 0, dp(3), 0)
                     setTextColor(Color.WHITE)
                     background = keyBackground(Color.rgb(35, 63, 88))
-                    setOnClickListener { currentInputConnection?.commitText(suggestion, 1) }
+                    setOnClickListener {
+                        currentInputConnection?.commitText(suggestion, 1)
+                    }
                 }
                 row.addView(chip, LinearLayout.LayoutParams(0, -1, 1f).apply {
                     leftMargin = dp(2); rightMargin = dp(2)
                 })
             }
+        }
+    }
+
+    private fun addEmojiRow(root: LinearLayout) {
+        val emojis = listOf("😊", "😂", "❤️", "😭", "🔥", "😎", "👍", "🙏")
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        root.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply {
+            bottomMargin = dp(3)
+        })
+        emojis.forEach { emoji ->
+            val button = Button(this).apply {
+                text = emoji
+                textSize = 17f
+                minHeight = 0
+                minWidth = 0
+                setPadding(0, 0, 0, 0)
+                stateListAnimator = null
+                setTextColor(Color.WHITE)
+                background = keyBackground(Color.rgb(22, 32, 46))
+                setOnClickListener { currentInputConnection?.commitText(emoji, 1) }
+            }
+            row.addView(button, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                leftMargin = dp(1); rightMargin = dp(1)
+            })
         }
     }
 
@@ -200,7 +265,14 @@ class AirKeyboardService : InputMethodService() {
     }
 
     private fun onAirPointer(cameraX: Float, cameraY: Float) {
+        pendingPointerX = cameraX
+        pendingPointerY = cameraY
+        if (pointerUpdatePosted) return
+        pointerUpdatePosted = true
         mainHandler.post {
+            pointerUpdatePosted = false
+            val cameraX = pendingPointerX
+            val cameraY = pendingPointerY
             if (!AirTypingController.airModeEnabled) {
                 clearSelection()
                 return@post
