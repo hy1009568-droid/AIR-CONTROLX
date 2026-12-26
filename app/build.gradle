@@ -7,6 +7,13 @@ android {
     namespace 'com.aircontrolx.app'
     compileSdk 35
 
+    sourceSets {
+        main {
+            manifest.srcFile '../src/main/AndroidManifest.xml'
+            res.srcDirs = ['../src/main/res']
+        }
+    }
+
     defaultConfig {
         applicationId 'com.aircontrolx.app'
         minSdk 26
