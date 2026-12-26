@@ -38,6 +38,7 @@ class BackgroundGestureService : LifecycleService() {
     private var neutralFingerFrames = 0
     private var lastGestureAt = 0L
     private var cursorWasFist = false
+    private var lastAirPinch = false
     private var filteredCursorX = 0f
     private var filteredCursorY = 0f
     private var cursorFilterReady = false
@@ -180,6 +181,24 @@ class BackgroundGestureService : LifecycleService() {
                 val openPalm = indexUp && middleUp && ringUp && littleUp
                 val fist = !indexUp && !middleUp && !ringUp && !littleUp
                 val accessibility = GestureAccessibilityService.instance
+
+                // Air keyboard takes exclusive control only while its own mode is enabled
+                // and the IME is visible. Normal cursor/swipe gestures remain unchanged otherwise.
+                if (AirTypingController.airModeEnabled && AirTypingController.isListening()) {
+                    val thumb = landmarks[4]
+                    val indexTip = landmarks[8]
+                    val dx = thumb.x() - indexTip.x()
+                    val dy = thumb.y() - indexTip.y()
+                    val pinchDistance = kotlin.math.sqrt(dx * dx + dy * dy)
+                    val pinch = if (lastAirPinch) pinchDistance < 0.085f else pinchDistance < 0.055f
+                    lastAirPinch = pinch
+                    accessibility?.showCursor(false)
+                    AirTypingController.publish(indexTip.x(), indexTip.y(), pinch)
+                    showTrackingStatus(if (pinch) "Air Keyboard: pinch detected." else "Air Keyboard: point at a key.")
+                    return
+                } else {
+                    lastAirPinch = false
+                }
 
                 val cursorEnabled = getSharedPreferences("air_control_x_settings", MODE_PRIVATE)
                     .getBoolean("cursor_enabled", true)

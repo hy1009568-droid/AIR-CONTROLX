@@ -6,73 +6,178 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextView
 
 /**
- * System-wide AIR CONTROL X keyboard.
- * This first foundation provides a native Android IME and reliable text entry.
- * Camera-driven air key selection is layered on after the IME lifecycle is verified.
+ * System-wide AIR CONTROL X keyboard with touch entry and optional camera-driven
+ * index-finger pointing + thumb/index pinch selection.
  */
 class AirKeyboardService : InputMethodService() {
     private var shifted = false
+    private var rootView: LinearLayout? = null
+    private var statusView: TextView? = null
+    private val keyButtons = linkedMapOf<String, Button>()
+    private var selectedKey: String? = null
+    private var pinchWasDown = false
 
     override fun onCreateInputView(): View {
+        keyButtons.clear()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setPadding(dp(6), dp(7), dp(6), dp(7))
             setBackgroundColor(Color.rgb(10, 16, 25))
         }
+        rootView = root
 
-        val brand = Button(this).apply {
+        val header = TextView(this).apply {
             text = "AIR CONTROL X  ·  AIR KEYBOARD"
-            isAllCaps = false
+            gravity = Gravity.CENTER
             setTextColor(Color.rgb(120, 205, 255))
             textSize = 11f
-            setBackgroundColor(Color.TRANSPARENT)
-            isClickable = false
+            typeface = Typeface.DEFAULT_BOLD
         }
-        root.addView(brand, LinearLayout.LayoutParams(-1, dp(30)))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(24)))
+
+        val airMode = Button(this).apply {
+            text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  PINCH TO TYPE" else "ENABLE AIR MODE"
+            isAllCaps = false
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            background = keyBackground(if (AirTypingController.airModeEnabled) Color.rgb(0, 115, 130) else Color.rgb(35, 63, 88))
+            setOnClickListener {
+                AirTypingController.airModeEnabled = !AirTypingController.airModeEnabled
+                pinchWasDown = false
+                updateAirModeLabel(this)
+                statusView?.text = if (AirTypingController.airModeEnabled)
+                    "Point with index finger; pinch thumb + index to type."
+                else "Touch keyboard ready."
+            }
+        }
+        root.addView(airMode, LinearLayout.LayoutParams(-1, dp(35)).apply { bottomMargin = dp(4) })
+
+        statusView = TextView(this).apply {
+            text = if (AirTypingController.airModeEnabled) "Point with index finger; pinch to type." else "Touch keyboard ready."
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(160, 180, 200))
+            textSize = 10f
+        }
+        root.addView(statusView, LinearLayout.LayoutParams(-1, dp(20)))
 
         addRow(root, listOf("q","w","e","r","t","y","u","i","o","p"))
         addRow(root, listOf("a","s","d","f","g","h","j","k","l"), horizontalPadding = 14)
         addRow(root, listOf("⇧","z","x","c","v","b","n","m","⌫"), horizontalPadding = 2)
-        addRow(root, listOf("?123",",","SPACE",".","↵"), horizontalPadding = 0, special = true)
+        addRow(root, listOf("?123",",","SPACE",".","↵"))
         return root
     }
 
-    private fun addRow(root: LinearLayout, keys: List<String>, horizontalPadding: Int = 0, special: Boolean = false) {
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        AirTypingController.attach { x, y, pinch -> onAirPointer(x, y, pinch) }
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        AirTypingController.detach()
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onDestroy() {
+        AirTypingController.detach()
+        super.onDestroy()
+    }
+
+    private fun updateAirModeLabel(button: Button) {
+        button.text = if (AirTypingController.airModeEnabled) "AIR MODE ON  ·  PINCH TO TYPE" else "ENABLE AIR MODE"
+        button.background = keyBackground(if (AirTypingController.airModeEnabled) Color.rgb(0, 115, 130) else Color.rgb(35, 63, 88))
+    }
+
+    private fun addRow(root: LinearLayout, keys: List<String>, horizontalPadding: Int = 0) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val params = LinearLayout.LayoutParams(-1, dp(49)).apply {
-            bottomMargin = dp(5)
+        root.addView(row, LinearLayout.LayoutParams(-1, dp(47)).apply {
+            bottomMargin = dp(4)
             leftMargin = dp(horizontalPadding)
             rightMargin = dp(horizontalPadding)
-        }
-        root.addView(row, params)
+        })
         keys.forEach { key ->
             val button = Button(this).apply {
                 text = when (key) { "SPACE" -> "English (US)"; else -> key }
                 isAllCaps = false
-                textSize = if (key.length > 1) 12f else 18f
+                textSize = if (key.length > 1) 11f else 18f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(8).toFloat()
-                    setColor(if (key in listOf("⇧","⌫","↵","?123")) Color.rgb(35, 63, 88) else Color.rgb(28, 38, 52))
-                    setStroke(dp(1), Color.rgb(48, 65, 84))
-                }
+                background = keyBackground(if (key in listOf("⇧","⌫","↵","?123")) Color.rgb(35, 63, 88) else Color.rgb(28, 38, 52))
                 setOnClickListener { handleKey(key) }
             }
+            keyButtons[key] = button
             val weight = when (key) { "SPACE" -> 4f; "?123", "⇧", "⌫", "↵" -> 1.45f; else -> 1f }
             row.addView(button, LinearLayout.LayoutParams(0, -1, weight).apply {
                 leftMargin = dp(2); rightMargin = dp(2)
             })
         }
+    }
+
+    private fun onAirPointer(cameraX: Float, cameraY: Float, pinch: Boolean) {
+        runOnUiThread {
+            if (!AirTypingController.airModeEnabled) {
+                pinchWasDown = false
+                clearSelection()
+                return@runOnUiThread
+            }
+            val root = rootView ?: return@runOnUiThread
+            if (root.width <= 0 || root.height <= 0) return@runOnUiThread
+
+            // Camera feed is rotated 90 degrees relative to the portrait keyboard.
+            val localX = (1f - cameraY) * root.width
+            val localY = (1f - cameraX) * root.height
+            val rootLocation = IntArray(2)
+            root.getLocationOnScreen(rootLocation)
+            val screenX = rootLocation[0] + localX.toInt()
+            val screenY = rootLocation[1] + localY.toInt()
+
+            val hit = keyButtons.entries.firstOrNull { (_, button) ->
+                if (button.width <= 0 || button.height <= 0) false else {
+                    val location = IntArray(2)
+                    button.getLocationOnScreen(location)
+                    screenX >= location[0] && screenX <= location[0] + button.width &&
+                        screenY >= location[1] && screenY <= location[1] + button.height
+                }
+            }?.key
+
+            if (hit != selectedKey) {
+                clearSelection()
+                selectedKey = hit
+                hit?.let { keyButtons[it]?.background = keyBackground(Color.rgb(0, 145, 170)) }
+                statusView?.text = hit?.let { "Selected: ${if (it == "SPACE") "SPACE" else it} · pinch to type" }
+                    ?: "Move index finger over a key."
+            }
+
+            if (pinch && !pinchWasDown && selectedKey != null) {
+                handleKey(selectedKey!!)
+                statusView?.text = "Typed: ${selectedKey}"
+            }
+            pinchWasDown = pinch
+        }
+    }
+
+    private fun clearSelection() {
+        selectedKey?.let { key ->
+            val special = key in listOf("⇧","⌫","↵","?123")
+            keyButtons[key]?.background = keyBackground(
+                if (special) Color.rgb(35, 63, 88) else Color.rgb(28, 38, 52)
+            )
+        }
+        selectedKey = null
+    }
+
+    private fun keyBackground(color: Int) = GradientDrawable().apply {
+        cornerRadius = dp(8).toFloat()
+        setColor(color)
+        setStroke(dp(1), Color.rgb(48, 65, 84))
     }
 
     private fun handleKey(key: String) {
@@ -86,10 +191,12 @@ class AirKeyboardService : InputMethodService() {
                 if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) ic.performEditorAction(action)
                 else ic.commitText("\n", 1)
             }
-            "?123" -> { /* Number layer is added with the air-selection phase. */ }
-            else -> ic.commitText(if (shifted) key.uppercase() else key, 1)
+            "?123" -> statusView?.text = "Number layout is coming next."
+            else -> {
+                ic.commitText(if (shifted) key.uppercase() else key, 1)
+                if (shifted) shifted = false
+            }
         }
-        if (shifted && key.length == 1) shifted = false
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
