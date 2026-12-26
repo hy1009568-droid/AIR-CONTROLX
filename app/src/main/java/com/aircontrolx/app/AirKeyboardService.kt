@@ -33,6 +33,8 @@ class AirKeyboardService : InputMethodService() {
     private var smartReplyContainer: LinearLayout? = null
     private var smartReplySignature: String? = null
     private var smartReplyPolling = false
+    private var emojiPanel: LinearLayout? = null
+    private var emojiPanelVisible = false
     private var pendingPointerX = 0f
     private var pendingPointerY = 0f
     private var pointerUpdatePosted = false
@@ -81,7 +83,21 @@ class AirKeyboardService : InputMethodService() {
         smartReplyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(smartReplyContainer, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
         refreshSmartReplyRow()
-        addEmojiRow(root)
+        val emojiToggle = Button(this).apply {
+            text = "☺  EMOJI"
+            isAllCaps = false
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            stateListAnimator = null
+            background = keyBackground(Color.rgb(35, 63, 88))
+            setOnClickListener {
+                emojiPanelVisible = !emojiPanelVisible
+                emojiPanel?.visibility = if (emojiPanelVisible) View.VISIBLE else View.GONE
+                text = if (emojiPanelVisible) "✕  CLOSE EMOJI" else "☺  EMOJI"
+            }
+        }
+        root.addView(emojiToggle, LinearLayout.LayoutParams(-1, dp(30)).apply { bottomMargin = dp(3) })
+        addEmojiPanel(root)
 
         if (!numbersMode) {
             addRow(root, listOf("q","w","e","r","t","y","u","i","o","p"))
@@ -221,31 +237,71 @@ class AirKeyboardService : InputMethodService() {
         }
     }
 
-    private fun addEmojiRow(root: LinearLayout) {
-        val emojis = listOf("😊", "😂", "❤️", "😭", "🔥", "😎", "👍", "🙏")
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+    private fun addEmojiPanel(root: LinearLayout) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (emojiPanelVisible) View.VISIBLE else View.GONE
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            background = keyBackground(Color.rgb(16, 25, 37))
         }
-        root.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply {
+        emojiPanel = panel
+        val groups = listOf(
+            listOf("😀","😃","😄","😁","😆","😅","😂","🤣"),
+            listOf("😊","😇","🙂","🙃","😉","😍","🥰","😘"),
+            listOf("😎","🤔","😭","🥺","😡","😴","🤯","🫡"),
+            listOf("❤️","🧡","💛","💚","💙","💜","✨","🔥"),
+            listOf("👍","👎","🙏","👏","🤝","💯","🎉","🤍")
+        )
+        groups.forEach { emojis ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            panel.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply { bottomMargin = dp(2) })
+            emojis.forEach { emoji ->
+                val key = Button(this).apply {
+                    text = emoji
+                    textSize = 18f
+                    minHeight = 0
+                    minWidth = 0
+                    setPadding(0, 0, 0, 0)
+                    stateListAnimator = null
+                    setTextColor(Color.WHITE)
+                    background = keyBackground(Color.rgb(28, 38, 52))
+                    setOnClickListener {
+                        flashButton(this)
+                        currentInputConnection?.commitText(emoji, 1)
+                    }
+                }
+                row.addView(key, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    leftMargin = dp(1); rightMargin = dp(1)
+                })
+            }
+        }
+        root.addView(panel, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(3)
         })
-        emojis.forEach { emoji ->
-            val button = Button(this).apply {
-                text = emoji
-                textSize = 17f
-                minHeight = 0
-                minWidth = 0
-                setPadding(0, 0, 0, 0)
-                stateListAnimator = null
-                setTextColor(Color.WHITE)
-                background = keyBackground(Color.rgb(22, 32, 46))
-                setOnClickListener { currentInputConnection?.commitText(emoji, 1) }
+    }
+
+    private fun flashButton(button: Button) {
+        val original = button.background
+        button.background = keyBackground(Color.rgb(105, 220, 255))
+        mainHandler.postDelayed({
+            if (button.parent != null) button.background = original
+        }, 150L)
+    }
+
+    private fun flashKey(key: String) {
+        val button = keyButtons[key] ?: return
+        button.background = keyBackground(Color.WHITE)
+        mainHandler.postDelayed({
+            if (button.parent != null) {
+                val selected = selectedKey == key && AirTypingController.airModeEnabled
+                val special = key in listOf("⇧","⌫","↵","?123","ABC")
+                button.background = keyBackground(
+                    if (selected) Color.rgb(0, 145, 170)
+                    else if (special) Color.rgb(35, 63, 88)
+                    else Color.rgb(28, 38, 52)
+                )
             }
-            row.addView(button, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                leftMargin = dp(1); rightMargin = dp(1)
-            })
-        }
+        }, 150L)
     }
 
     private fun buildLocalSuggestions(message: String): List<String> {
@@ -335,6 +391,7 @@ class AirKeyboardService : InputMethodService() {
     }
 
     private fun handleKey(key: String) {
+        flashKey(key)
         val ic = currentInputConnection ?: return
         when (key) {
             "⇧" -> { shifted = !shifted; setInputView(onCreateInputView()) }
