@@ -6,9 +6,9 @@ package com.aircontrolx.app
  */
 object AirTypingController {
     @Volatile var airModeEnabled: Boolean = false
-    @Volatile private var pointerListener: ((Float, Float, Boolean) -> Unit)? = null
+    @Volatile private var pointerListener: ((Float, Float) -> Unit)? = null
 
-    fun attach(listener: (Float, Float, Boolean) -> Unit) {
+    fun attach(listener: (Float, Float) -> Unit) {
         pointerListener = listener
     }
 
@@ -19,7 +19,7 @@ object AirTypingController {
 
     fun isListening(): Boolean = pointerListener != null
 
-    fun publish(indexX: Float, indexY: Float, commitSignal: Boolean) {
-        pointerListener?.invoke(indexX, indexY, commitSignal)
+    fun publish(indexX: Float, indexY: Float) {
+        pointerListener?.invoke(indexX, indexY)
     }
 }
