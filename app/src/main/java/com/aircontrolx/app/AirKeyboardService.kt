@@ -10,6 +10,8 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.os.Handler
+import android.os.Looper
 
 /**
  * System-wide AIR CONTROL X keyboard with touch entry and optional camera-driven
@@ -17,6 +19,7 @@ import android.widget.TextView
  */
 class AirKeyboardService : InputMethodService() {
     private var shifted = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var rootView: LinearLayout? = null
     private var statusView: TextView? = null
     private val keyButtons = linkedMapOf<String, Button>()
@@ -122,14 +125,14 @@ class AirKeyboardService : InputMethodService() {
     }
 
     private fun onAirPointer(cameraX: Float, cameraY: Float, pinch: Boolean) {
-        runOnUiThread {
+        mainHandler.post {
             if (!AirTypingController.airModeEnabled) {
                 pinchWasDown = false
                 clearSelection()
-                return@runOnUiThread
+                return@post
             }
-            val root = rootView ?: return@runOnUiThread
-            if (root.width <= 0 || root.height <= 0) return@runOnUiThread
+            val root = rootView ?: return@post
+            if (root.width <= 0 || root.height <= 0) return@post
 
             // Camera feed is rotated 90 degrees relative to the portrait keyboard.
             val localX = (1f - cameraY) * root.width
