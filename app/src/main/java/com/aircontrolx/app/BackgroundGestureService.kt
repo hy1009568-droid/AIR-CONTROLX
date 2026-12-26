@@ -31,8 +31,14 @@ class BackgroundGestureService : LifecycleService() {
     private var handLandmarker: HandLandmarker? = null
     private lateinit var cameraExecutor: ExecutorService
     private var lastFingerGesture: String? = null
+    private var candidateFingerGesture: String? = null
+    private var candidateFingerFrames = 0
+    private var neutralFingerFrames = 0
     private var lastGestureAt = 0L
     private var cursorWasFist = false
+    private var filteredCursorX = 0f
+    private var filteredCursorY = 0f
+    private var cursorFilterReady = false
     private var lastTimestamp = 0L
     @Volatile private var initializing = false
     @Volatile private var firstFrameSeen = false
@@ -162,43 +168,64 @@ class BackgroundGestureService : LifecycleService() {
                     return
                 }
 
-                // Finger states: tip must be clearly above its PIP joint in camera coordinates.
-                val indexUp = landmarks[8].y() < landmarks[6].y() - 0.025f
-                val middleUp = landmarks[12].y() < landmarks[10].y() - 0.025f
-                val ringUp = landmarks[16].y() < landmarks[14].y() - 0.025f
-                val littleUp = landmarks[20].y() < landmarks[18].y() - 0.025f
+                // Estimate extension from wrist-to-tip distance relative to wrist-to-PIP.
+                // Unlike a simple Y comparison, this is much less sensitive to hand tilt.
+                val wrist = landmarks[0]
+                val indexUp = isFingerExtended(wrist, landmarks[8], landmarks[6])
+                val middleUp = isFingerExtended(wrist, landmarks[12], landmarks[10])
+                val ringUp = isFingerExtended(wrist, landmarks[16], landmarks[14])
+                val littleUp = isFingerExtended(wrist, landmarks[20], landmarks[18])
                 val openPalm = indexUp && middleUp && ringUp && littleUp
                 val fist = !indexUp && !middleUp && !ringUp && !littleUp
                 val accessibility = GestureAccessibilityService.instance
 
                 if (openPalm) {
-                    // Track the palm centre. Front-camera X is mirrored for natural cursor movement.
-                    val palmX = (landmarks[0].x() + landmarks[5].x() + landmarks[9].x() +
-                        landmarks[13].x() + landmarks[17].x()) / 5f
-                    val palmY = (landmarks[0].y() + landmarks[5].y() + landmarks[9].y() +
-                        landmarks[13].y() + landmarks[17].y()) / 5f
+                    // Use the MCP line as the palm centre; wrist-based averaging makes
+                    // cursor movement feel sluggish and pulls it toward the wrist.
+                    val palmX = (landmarks[5].x() + landmarks[9].x() +
+                        landmarks[13].x() + landmarks[17].x()) / 4f
+                    val palmY = (landmarks[5].y() + landmarks[9].y() +
+                        landmarks[13].y() + landmarks[17].y()) / 4f
+                    val targetX = (1f - palmX).coerceIn(0.02f, 0.98f)
+                    val targetY = palmY.coerceIn(0.03f, 0.97f)
+                    if (!cursorFilterReady) {
+                        filteredCursorX = targetX
+                        filteredCursorY = targetY
+                        cursorFilterReady = true
+                    } else {
+                        // Low-pass filter removes frame-to-frame landmark jitter.
+                        filteredCursorX += (targetX - filteredCursorX) * 0.32f
+                        filteredCursorY += (targetY - filteredCursorY) * 0.32f
+                    }
                     if (cursorWasFist) {
-                        accessibility?.clickCursor()
-                        showTrackingStatus("Palm opened: click.")
+                        val clicked = accessibility?.clickCursor() == true
+                        showTrackingStatus(if (clicked) "Palm opened: click." else "Click unavailable: check Accessibility.")
                     } else {
                         showTrackingStatus("Open palm: cursor tracking.")
                     }
                     cursorWasFist = false
                     accessibility?.showCursor(true)
-                    accessibility?.moveCursor(1f - palmX, palmY)
+                    accessibility?.moveCursor(filteredCursorX, filteredCursorY)
                     lastFingerGesture = null
+                    candidateFingerGesture = null
+                    candidateFingerFrames = 0
+                    neutralFingerFrames = 0
                     return
                 }
 
                 if (fist) {
                     accessibility?.showCursor(true)
                     cursorWasFist = true
+                    candidateFingerGesture = null
+                    candidateFingerFrames = 0
+                    neutralFingerFrames = 0
                     lastFingerGesture = null
                     showTrackingStatus("Fist: cursor held. Open palm to click.")
                     return
                 }
 
-                // Single raised finger selects one swipe direction.
+                // A single raised finger maps to one direction. Require a stable
+                // classification across several frames to prevent random triggers.
                 val direction = when {
                     indexUp && !middleUp && !ringUp && !littleUp -> "up"
                     !indexUp && !middleUp && !ringUp && littleUp -> "down"
@@ -208,14 +235,29 @@ class BackgroundGestureService : LifecycleService() {
                 }
 
                 if (direction == null) {
-                    lastFingerGesture = null
-                    showTrackingStatus("Show one finger at a time for directional swipe.")
+                    neutralFingerFrames++
+                    if (neutralFingerFrames >= 4) {
+                        lastFingerGesture = null
+                        candidateFingerGesture = null
+                        candidateFingerFrames = 0
+                    }
+                    showTrackingStatus("Hold one finger clearly extended for a swipe.")
                     return
+                }
+
+                neutralFingerFrames = 0
+                if (direction == candidateFingerGesture) {
+                    candidateFingerFrames++
+                } else {
+                    candidateFingerGesture = direction
+                    candidateFingerFrames = 1
                 }
 
                 accessibility?.showCursor(false)
                 val currentTime = SystemClock.elapsedRealtime()
-                if (direction != lastFingerGesture && currentTime - lastGestureAt >= 500L) {
+                if (candidateFingerFrames >= 4 &&
+                    direction != lastFingerGesture &&
+                    currentTime - lastGestureAt >= 650L) {
                     if (accessibility == null) {
                         showTrackingStatus("Hand detected, but Accessibility is disconnected.")
                     } else {
@@ -224,7 +266,8 @@ class BackgroundGestureService : LifecycleService() {
                     }
                     lastGestureAt = currentTime
                     lastFingerGesture = direction
-                }            } finally {
+                }
+            } finally {
                 mpImage.close()
                 bitmap.recycle()
             }
@@ -233,6 +276,23 @@ class BackgroundGestureService : LifecycleService() {
         } finally {
             imageProxy.close()
         }
+    }
+
+
+    private fun isFingerExtended(
+        wrist: com.google.mediapipe.tasks.components.containers.NormalizedLandmark,
+        tip: com.google.mediapipe.tasks.components.containers.NormalizedLandmark,
+        pip: com.google.mediapipe.tasks.components.containers.NormalizedLandmark
+    ): Boolean {
+        fun distance(a: com.google.mediapipe.tasks.components.containers.NormalizedLandmark,
+                     b: com.google.mediapipe.tasks.components.containers.NormalizedLandmark): Float {
+            val dx = a.x() - b.x()
+            val dy = a.y() - b.y()
+            return kotlin.math.sqrt(dx * dx + dy * dy)
+        }
+        val tipDistance = distance(wrist, tip)
+        val pipDistance = distance(wrist, pip)
+        return tipDistance > pipDistance * 1.14f
     }
 
     private fun showTrackingStatus(message: String) {
