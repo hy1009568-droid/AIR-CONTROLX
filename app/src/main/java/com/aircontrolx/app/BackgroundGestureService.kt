@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.SystemClock
-import android.util.Range
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.camera.core.CameraSelector
@@ -132,8 +131,6 @@ class BackgroundGestureService : LifecycleService() {
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setTargetResolution(android.util.Size(320, 240))
-                    // Request up to 60 analysis FPS; CameraX negotiates device support.
-                    .setTargetFrameRate(Range(30, 60))
                     .build()
                 analysis.setAnalyzer(cameraExecutor) { imageProxy -> analyzeFrame(imageProxy) }
                 provider.unbindAll()
