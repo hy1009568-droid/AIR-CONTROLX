@@ -19,7 +19,7 @@ object AirTypingController {
 
     fun isListening(): Boolean = pointerListener != null
 
-    fun publish(indexX: Float, indexY: Float, pinch: Boolean) {
-        pointerListener?.invoke(indexX, indexY, pinch)
+    fun publish(indexX: Float, indexY: Float, commitSignal: Boolean) {
+        pointerListener?.invoke(indexX, indexY, commitSignal)
     }
 }
