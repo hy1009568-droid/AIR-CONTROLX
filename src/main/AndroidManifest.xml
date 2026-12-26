@@ -36,6 +36,18 @@
                 android:resource="@xml/air_keyboard_method" />
         </service>
         <service
+            android:name=".SmartReplyNotificationListener"
+            android:label="AIR CONTROL X Smart Reply"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting" />
+        </service>
+        <service
             android:name=".BackgroundGestureService"
             android:exported="false"
             android:stopWithTask="false"
