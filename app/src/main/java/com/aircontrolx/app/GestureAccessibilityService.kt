@@ -109,7 +109,7 @@ class GestureAccessibilityService : AccessibilityService() {
         android.os.Handler(android.os.Looper.getMainLooper()).post { action() }
     }
 
-    private class CursorView : View(null) {
+    private inner class CursorView : View(this@GestureAccessibilityService) {
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(0, 230, 255)
             style = Paint.Style.STROKE
