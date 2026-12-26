@@ -30,19 +30,9 @@ class BackgroundGestureService : LifecycleService() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var handLandmarker: HandLandmarker? = null
     private lateinit var cameraExecutor: ExecutorService
-    private var neutralNormalX: Float? = null
-    private var neutralNormalY: Float? = null
-    private var neutralNormalZ: Float? = null
-    private var calibrationSamples = 0
-    private var calibrationSumX = 0f
-    private var calibrationSumY = 0f
-    private var calibrationSumZ = 0f
-    private var filteredTiltX: Float? = null
-    private var filteredTiltY: Float? = null
-    private var candidateDirection: String? = null
-    private var candidateFrames = 0
-    private var gestureArmed = true
+    private var lastFingerGesture: String? = null
     private var lastGestureAt = 0L
+    private var cursorWasFist = false
     private var lastTimestamp = 0L
     @Volatile private var initializing = false
     @Volatile private var firstFrameSeen = false
@@ -164,111 +154,77 @@ class BackgroundGestureService : LifecycleService() {
                 lastTimestamp = timestamp
                 val result = handLandmarker?.detectForVideo(mpImage, imageOptions, timestamp)
                 val landmarks = result?.landmarks()?.firstOrNull()
-                // Estimate the 3D palm normal from wrist, index MCP and pinky MCP.
-                // First collect a neutral-pose baseline so the resting hand never triggers a swipe.
-                if (landmarks == null || landmarks.size <= 17) {
-                    resetCalibration()
-                    showTrackingStatus("No hand detected. Show your palm to the camera.")
+                if (landmarks == null || landmarks.size <= 20) {
+                    GestureAccessibilityService.instance?.showCursor(false)
+                    lastFingerGesture = null
+                    cursorWasFist = false
+                    showTrackingStatus("No hand detected. Show your hand to the camera.")
                     return
                 }
 
-                val wrist = landmarks[0]
-                val indexMcp = landmarks[5]
-                val pinkyMcp = landmarks[17]
-                val ux = indexMcp.x() - wrist.x()
-                val uy = indexMcp.y() - wrist.y()
-                val uz = indexMcp.z() - wrist.z()
-                val vx = pinkyMcp.x() - wrist.x()
-                val vy = pinkyMcp.y() - wrist.y()
-                val vz = pinkyMcp.z() - wrist.z()
+                // Finger states: tip must be clearly above its PIP joint in camera coordinates.
+                val indexUp = landmarks[8].y() < landmarks[6].y() - 0.025f
+                val middleUp = landmarks[12].y() < landmarks[10].y() - 0.025f
+                val ringUp = landmarks[16].y() < landmarks[14].y() - 0.025f
+                val littleUp = landmarks[20].y() < landmarks[18].y() - 0.025f
+                val openPalm = indexUp && middleUp && ringUp && littleUp
+                val fist = !indexUp && !middleUp && !ringUp && !littleUp
+                val accessibility = GestureAccessibilityService.instance
 
-                var nx = uy * vz - uz * vy
-                var ny = uz * vx - ux * vz
-                var nz = ux * vy - uy * vx
-                val magnitude = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
-                if (magnitude < 0.0005f) {
-                    showTrackingStatus("Keep your full palm visible to the camera.")
-                    return
-                }
-                nx /= magnitude
-                ny /= magnitude
-                nz /= magnitude
-
-                if (neutralNormalX == null) {
-                    calibrationSumX += nx
-                    calibrationSumY += ny
-                    calibrationSumZ += nz
-                    calibrationSamples++
-                    showTrackingStatus("Calibrating neutral palm... keep your hand still.")
-                    if (calibrationSamples >= 24) {
-                        val sx = calibrationSumX / calibrationSamples
-                        val sy = calibrationSumY / calibrationSamples
-                        val sz = calibrationSumZ / calibrationSamples
-                        val norm = kotlin.math.sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(0.0001f)
-                        neutralNormalX = sx / norm
-                        neutralNormalY = sy / norm
-                        neutralNormalZ = sz / norm
-                        showTrackingStatus("Neutral pose calibrated. Tilt your palm to scroll.")
+                if (openPalm) {
+                    // Track the palm centre. Front-camera X is mirrored for natural cursor movement.
+                    val palmX = (landmarks[0].x() + landmarks[5].x() + landmarks[9].x() +
+                        landmarks[13].x() + landmarks[17].x()) / 5f
+                    val palmY = (landmarks[0].y() + landmarks[5].y() + landmarks[9].y() +
+                        landmarks[13].y() + landmarks[17].y()) / 5f
+                    if (cursorWasFist) {
+                        accessibility?.clickCursor()
+                        showTrackingStatus("Palm opened: click.")
+                    } else {
+                        showTrackingStatus("Open palm: cursor tracking.")
                     }
+                    cursorWasFist = false
+                    accessibility?.showCursor(true)
+                    accessibility?.moveCursor(1f - palmX, palmY)
+                    lastFingerGesture = null
                     return
                 }
 
-                // Relative normal displacement is measured from the calibrated resting pose.
-                val rawTiltX = nx - (neutralNormalX ?: nx)
-                val rawTiltY = ny - (neutralNormalY ?: ny)
-                val tiltX = filteredTiltX?.let { it + 0.35f * (rawTiltX - it) } ?: rawTiltX
-                val tiltY = filteredTiltY?.let { it + 0.35f * (rawTiltY - it) } ?: rawTiltY
-                filteredTiltX = tiltX
-                filteredTiltY = tiltY
+                if (fist) {
+                    accessibility?.showCursor(true)
+                    cursorWasFist = true
+                    lastFingerGesture = null
+                    showTrackingStatus("Fist: cursor held. Open palm to click.")
+                    return
+                }
 
-                val ax = abs(tiltX)
-                val ay = abs(tiltY)
+                // Single raised finger selects one swipe direction.
                 val direction = when {
-                    ax < 0.10f && ay < 0.10f -> null
-                    ax > ay * 1.25f -> if (tiltX > 0f) "right" else "left"
-                    ay > ax * 1.25f -> if (tiltY > 0f) "down" else "up"
+                    indexUp && !middleUp && !ringUp && !littleUp -> "up"
+                    !indexUp && !middleUp && !ringUp && littleUp -> "down"
+                    !indexUp && middleUp && !ringUp && !littleUp -> "left"
+                    !indexUp && !middleUp && ringUp && !littleUp -> "right"
                     else -> null
                 }
 
-                // Re-arm only after the palm returns close to its neutral position.
-                if (ax < 0.065f && ay < 0.065f) {
-                    gestureArmed = true
-                    candidateDirection = null
-                    candidateFrames = 0
-                    showTrackingStatus("Neutral palm. Ready for next tilt.")
-                    return
-                }
-
                 if (direction == null) {
-                    candidateDirection = null
-                    candidateFrames = 0
-                    showTrackingStatus("Tilt detected. Move a little more clearly in one direction.")
+                    lastFingerGesture = null
+                    showTrackingStatus("Show one finger at a time for directional swipe.")
                     return
                 }
 
-                if (!gestureArmed) return
-
-                if (direction == candidateDirection) {
-                    candidateFrames++
-                } else {
-                    candidateDirection = direction
-                    candidateFrames = 1
-                }
-
+                accessibility?.showCursor(false)
                 val currentTime = SystemClock.elapsedRealtime()
-                if (candidateFrames >= 5 && currentTime - lastGestureAt >= 700L) {
-                    val accessibility = GestureAccessibilityService.instance
+                if (direction != lastFingerGesture && currentTime - lastGestureAt >= 500L) {
                     if (accessibility == null) {
                         showTrackingStatus("Hand detected, but Accessibility is disconnected.")
                     } else {
                         val accepted = accessibility.scroll(direction)
-                        showTrackingStatus(if (accepted) "${direction.uppercase()} tilt detected." else "Android rejected the gesture.")
+                        showTrackingStatus(if (accepted) "${direction.uppercase()} finger swipe." else "Android rejected the gesture.")
                     }
                     lastGestureAt = currentTime
-                    gestureArmed = false
-                    candidateFrames = 0
-                }
-            } finally {
+                    lastFingerGesture = direction
+                }            } finally {
                 mpImage.close()
                 bitmap.recycle()
             }
@@ -277,21 +233,6 @@ class BackgroundGestureService : LifecycleService() {
         } finally {
             imageProxy.close()
         }
-    }
-
-    private fun resetCalibration() {
-        neutralNormalX = null
-        neutralNormalY = null
-        neutralNormalZ = null
-        calibrationSamples = 0
-        calibrationSumX = 0f
-        calibrationSumY = 0f
-        calibrationSumZ = 0f
-        filteredTiltX = null
-        filteredTiltY = null
-        candidateDirection = null
-        candidateFrames = 0
-        gestureArmed = true
     }
 
     private fun showTrackingStatus(message: String) {
