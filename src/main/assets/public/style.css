@@ -1,0 +1,278 @@
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #05090f;
+  color: #eafaff;
+  font-family: Arial, sans-serif;
+  min-height: 100vh;
+}
+
+.app {
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+  padding: 25px 20px;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #12313b;
+  padding-bottom: 20px;
+}
+
+.logo {
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+.logo span { color: #00eaff; }
+
+.status {
+  font-size: 9px;
+  color: #00eaff;
+}
+
+.status i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: #00eaff;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #00eaff;
+}
+
+.eyebrow {
+  color: #00dfff;
+  font-size: 10px;
+  letter-spacing: 3px;
+  margin-top: 40px;
+}
+
+h1 {
+  font-size: 42px;
+  margin: 15px 0 25px;
+  line-height: 1.15;
+}
+
+h1 span { color: #00eaff; }
+
+.camera {
+  height: 220px;
+  border: 1px solid #08788b;
+  border-radius: 18px;
+  background: radial-gradient(circle, #10313b, #07121c 70%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  gap: 10px;
+}
+
+.camera video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.camera-icon,
+.camera p,
+.camera small,
+#tracking-status {
+  position: relative;
+  z-index: 2;
+}
+
+.camera-icon {
+  font-size: 55px;
+  color: #00eaff;
+}
+
+.camera p {
+  font-size: 12px;
+  letter-spacing: 3px;
+}
+
+.camera small {
+  color: #678994;
+  font-size: 9px;
+}
+
+#tracking-status {
+  color: #00eaff;
+  font-size: 9px;
+  letter-spacing: 2px;
+  margin-top: 5px;
+}
+
+.scan {
+  position: absolute;
+  height: 1px;
+  width: 100%;
+  background: #00eaff;
+  opacity: .5;
+  top: 50%;
+  z-index: 1;
+  box-shadow: 0 0 15px #00eaff;
+  pointer-events: none;
+}
+
+h3 {
+  font-size: 12px;
+  letter-spacing: 3px;
+  margin: 30px 0 15px;
+  color: #8bb9c4;
+}
+
+.modules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.module {
+  background: #0b1720;
+  border: 1px solid #163642;
+  border-radius: 14px;
+  padding: 17px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.module b {
+  font-size: 25px;
+  color: #00eaff;
+}
+
+.module strong {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.module small {
+  font-size: 10px;
+  color: #819ba5;
+}
+
+.module label {
+  font-size: 9px;
+  color: #00eaff;
+}
+
+button {
+  width: 100%;
+  padding: 17px;
+  margin-top: 25px;
+  border: 1px solid #00eaff;
+  border-radius: 12px;
+  background: #00d9ed;
+  color: #001016;
+  font-weight: 900;
+  letter-spacing: 2px;
+  cursor: pointer;
+  position: relative;
+  z-index: 5;
+  pointer-events: auto;
+}
+
+button:disabled {
+  opacity: .6;
+}
+
+.footer {
+  text-align: center;
+  color: #536c77;
+  font-size: 9px;
+  letter-spacing: 2px;
+  margin-top: 25px;
+}
+.camera video {
+  transform: scaleX(-1);
+}
+
+/* Secondary Android permission action; retains the existing visual theme. */
+button.secondary {
+  margin-top: 12px;
+  background: transparent;
+  color: #48e5f5;
+  border: 1px solid rgba(72, 229, 245, 0.45);
+}
+button.secondary:active { transform: translateY(1px); }
+
+
+.cursor-panel, .how-to {
+  margin-top: 22px;
+  padding: 18px 15px;
+  border: 1px solid #163642;
+  border-radius: 15px;
+  background: #0b1720;
+}
+.cursor-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cursor-panel h3, .how-to h3 { margin: 0 0 9px; }
+.cursor-panel p {
+  color: #819ba5;
+  font-size: 11px;
+  line-height: 1.5;
+}
+button.toggle-button {
+  width: auto;
+  min-width: 112px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 12px 10px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  background: transparent;
+  color: #ffb5b5;
+  border-color: rgba(255, 110, 110, .55);
+}
+button.toggle-button.is-on {
+  color: #001016;
+  background: #00d9ed;
+  border-color: #00eaff;
+}
+.section-kicker {
+  color: #00dfff;
+  font-size: 9px;
+  letter-spacing: 3px;
+  margin-bottom: 8px;
+}
+.guide-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 0;
+  border-top: 1px solid #163642;
+}
+.guide-item b {
+  color: #00eaff;
+  font-size: 11px;
+  letter-spacing: .5px;
+}
+.guide-item span {
+  color: #a4bac2;
+  font-size: 11px;
+  line-height: 1.55;
+}
+@media (max-width: 380px) {
+  .cursor-panel { align-items: flex-start; flex-direction: column; }
+  button.toggle-button { width: 100%; }
+}

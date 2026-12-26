@@ -1,0 +1,98 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#05090f">
+<title>AIR CONTROL X</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="logo">AIR<span>CONTROL</span>X</div>
+    <div class="status"><i></i> SYSTEM READY</div>
+  </header>
+
+  <main id="dashboard-screen">
+    <p class="eyebrow">TOUCHLESS CONTROL SYSTEM</p>
+    <h1>Control<br><span>Beyond Touch.</span></h1>
+
+    <div class="camera">
+      <div class="scan"></div>
+      <div class="camera-icon">◎</div>
+      <p id="camera-text">CAMERA PREVIEW</p>
+      <small id="camera-small">WAITING FOR CAMERA ACCESS</small>
+      <div id="tracking-status">AI VISION: STANDBY</div>
+    </div>
+
+    <h3>CONTROL MODULES</h3>
+
+    <div class="modules">
+      <div class="module">
+        <b>✋</b>
+        <strong>HAND GESTURE</strong>
+        <small>Swipe & Motion</small>
+        <label id="hand-status">STANDBY</label>
+      </div>
+
+      <div class="module">
+        <b>◉</b>
+        <strong>HEAD TRACKING</strong>
+        <small>Head Movement</small>
+        <label>STANDBY</label>
+      </div>
+
+      <div class="module">
+        <b>🎙</b>
+        <strong>VOICE CONTROL</strong>
+        <small>Voice Commands</small>
+        <label>STANDBY</label>
+      </div>
+
+      <div class="module">
+        <b>⌘</b>
+        <strong>SMART ACTIONS</strong>
+        <small>Phone Navigation</small>
+        <label>STANDBY</label>
+      </div>
+    </div>
+
+    <button type="button" id="start">INITIALIZE SYSTEM</button>
+    <button type="button" id="accessibility" class="secondary">ENABLE PHONE SCROLL</button>
+
+    <section class="cursor-panel" aria-label="Cursor settings">
+      <div>
+        <h3>CURSOR CONTROL</h3>
+        <p>Turn the floating cursor on or off without stopping hand scrolling.</p>
+      </div>
+      <button type="button" id="cursor-toggle" class="toggle-button" aria-pressed="true">CURSOR: ON</button>
+    </section>
+
+    <button type="button" id="open-guide" class="secondary guide-open">HOW TO USE · GESTURE GUIDE</button>
+
+    <p class="footer">AIR CONTROL X · PROJECT ERA</p>
+  </main>
+
+  <main id="guide-screen" class="guide-screen" hidden>
+    <button type="button" id="guide-back" class="secondary guide-back">← BACK TO DASHBOARD</button>
+    <p class="eyebrow">VISUAL INSTRUCTIONS</p><h1>How to<br><span>Use AIR CONTROL X.</span></h1>
+    <p class="guide-intro">Camera ke saamne ek time par sirf required gesture dikhayein. Phone rotate karoge to cursor bhi screen ke saath direction badlega.</p>
+
+    <article class="gesture-card"><div class="gesture-art"><img src="gestures/open-palm.png" alt="open palm hand gesture"></div><div><b>OPEN PALM · CURSOR MOVE</b><p>Chaar ungliyan kholkar palm dikhayein. Haath jidhar move karoge, cursor udhar chalega.</p></div></article>
+    <article class="gesture-card"><div class="gesture-art"><img src="gestures/fist.png" alt="fist hand gesture"></div><div><b>FIST · HOLD / CLICK</b><p>Mutthi band karo to cursor hold hoga. Palm dobara kholne par us jagah click hoga.</p></div></article>
+    <article class="gesture-card"><div class="gesture-art"><img src="gestures/index-finger.png" alt="index finger hand gesture"></div><div><b>INDEX FINGER · SCROLL UP</b><p>Sirf index finger seedhi rakhein, baaki fold. Screen upar scroll hogi.</p></div></article>
+    <article class="gesture-card"><div class="gesture-art"><img src="gestures/little-finger.png" alt="little finger hand gesture"></div><div><b>LITTLE FINGER · SCROLL DOWN</b><p>Sirf chhoti ungli seedhi rakhein, baaki fold. Screen neeche scroll hogi.</p></div></article>
+    <article class="gesture-card"><div class="gesture-art"><img src="gestures/middle-finger.png" alt="middle finger hand gesture"></div><div><b>MIDDLE FINGER · SWIPE LEFT</b><p>Sirf middle finger seedhi rakhein. Left swipe action trigger hoga.</p></div></article>
+    <article class="gesture-card"><div class="gesture-art"><img src="gestures/ring-finger.png" alt="ring finger hand gesture"></div><div><b>RING FINGER · SWIPE RIGHT</b><p>Sirf ring finger seedhi rakhein. Right swipe action trigger hoga.</p></div></article>
+    <div class="guide-note"><b>IMPORTANT</b><p>Phone-wide gestures ke liye ENABLE PHONE SCROLL dabakar Android Accessibility settings mein AIR CONTROL X enable karein. Cursor OFF par pointer hide hoga, finger swipes active rahenge. Portrait aur landscape dono orientation mein cursor screen ke saath adjust hoga.</p></div>
+  </main>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script defer src="script.js"></script>
+
+</body>
+</html>

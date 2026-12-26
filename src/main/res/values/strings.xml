@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AIR CONTROL X</string>
+    <string name="accessibility_description">Allows AIR CONTROL X to perform user-requested touchless scrolling gestures while the service is enabled.</string>
+</resources>
