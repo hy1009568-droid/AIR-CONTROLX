@@ -140,7 +140,6 @@ class AirKeyboardService : InputMethodService() {
     private fun onAirPointer(cameraX: Float, cameraY: Float) {
         mainHandler.post {
             if (!AirTypingController.airModeEnabled) {
-                blinkWasDown = false
                 clearSelection()
                 return@post
             }
