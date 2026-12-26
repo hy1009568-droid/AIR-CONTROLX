@@ -33,6 +33,7 @@ class AirKeyboardService : InputMethodService() {
     private var selectedKey: String? = null
     private var smartReplyContainer: LinearLayout? = null
     private var smartReplySignature: String? = null
+    private var smartReplyCycle = 0
     private var smartReplyPolling = false
     private var emojiPanel: LinearLayout? = null
     private var emojiPanelVisible = false
@@ -232,24 +233,48 @@ class AirKeyboardService : InputMethodService() {
         smartReplySignature = signature
         container.removeAllViews()
 
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val title = TextView(this).apply {
             text = if (fresh) "SMART REPLY  ·  $sender" else "SMART REPLY  ·  WAITING FOR INSTAGRAM MESSAGE"
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(120, 205, 255))
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
-            setOnClickListener {
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, dp(22), 1f))
+        if (fresh) {
+            val more = Button(this).apply {
+                text = "↻ MORE"
+                isAllCaps = false
+                textSize = 9f
+                minHeight = 0
+                minWidth = 0
+                setPadding(dp(5), 0, dp(5), 0)
+                setTextColor(Color.WHITE)
+                background = keyBackground(Color.rgb(35, 63, 88))
+                setOnClickListener {
+                    smartReplyCycle = (smartReplyCycle + 1) % 3
+                    smartReplySignature = null
+                    refreshSmartReplyRow()
+                }
+            }
+            header.addView(more, LinearLayout.LayoutParams(dp(68), dp(25)))
+        } else {
+            title.setOnClickListener {
                 try {
                     startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) { }
             }
         }
-        container.addView(title, LinearLayout.LayoutParams(-1, dp(22)))
+        container.addView(header, LinearLayout.LayoutParams(-1, dp(25)))
 
         if (fresh) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
             container.addView(row, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(3) })
-            buildLocalSuggestions(message!!).forEach { suggestion ->
+            buildLocalSuggestions(message!!, smartReplyCycle).forEach { suggestion ->
                 val chip = Button(this).apply {
                     text = suggestion
                     isAllCaps = false
@@ -261,6 +286,7 @@ class AirKeyboardService : InputMethodService() {
                     background = keyBackground(Color.rgb(35, 63, 88))
                     setOnClickListener {
                         currentInputConnection?.commitText(suggestion, 1)
+                        flashButton(this)
                     }
                 }
                 row.addView(chip, LinearLayout.LayoutParams(0, -1, 1f).apply {
@@ -337,20 +363,36 @@ class AirKeyboardService : InputMethodService() {
         }, 150L)
     }
 
-    private fun buildLocalSuggestions(message: String): List<String> {
+    private fun buildLocalSuggestions(message: String, cycle: Int = 0): List<String> {
         val value = message.lowercase()
-        return when {
-            listOf("thank", "thanks", "thx").any { value.contains(it) } ->
-                listOf("You're welcome!", "Koi baat nahi 😄", "Anytime!")
-            listOf("hi", "hello", "hey").any { value.startsWith(it) } ->
-                listOf("Hey! Kya haal hai?", "Hey, what's up?", "Hii! How are you?")
-            listOf("meet", "coming", "plan", "when", "time").any { value.contains(it) } ->
-                listOf("Haan, sure! Time bata dena.", "Sounds good! What time?", "Plan sounds nice 😄")
-            value.contains("?") ->
-                listOf("Haan, bilkul!", "I think so, yes.", "Ek sec, confirm karke batata hoon.")
-            else ->
-                listOf("Haan, samajh gaya.", "Okay, sounds good!", "Achha, tell me more.")
+        val sets = when {
+            listOf("thank", "thanks", "thx").any { value.contains(it) } -> listOf(
+                listOf("You're welcome!", "Koi baat nahi 😄", "Anytime!"),
+                listOf("No worries!", "Arey it's okay 😄", "Mention not!"),
+                listOf("Always!", "Khushi hui help karke.", "No problem at all!")
+            )
+            listOf("hi", "hello", "hey").any { value.startsWith(it) } -> listOf(
+                listOf("Hey! Kya haal hai?", "Hey, what's up?", "Hii! How are you?"),
+                listOf("Hii! Kya chal raha?", "Hello! How's your day?", "Heyy 😄"),
+                listOf("Hey! Long time!", "All good? You tell.", "Hii, bolo!")
+            )
+            listOf("meet", "coming", "plan", "when", "time").any { value.contains(it) } -> listOf(
+                listOf("Haan, sure! Time bata dena.", "Sounds good! What time?", "Plan sounds nice 😄"),
+                listOf("I'm in!", "Haan bilkul, kab?", "Let's plan it."),
+                listOf("Works for me.", "Haan, details bhej do.", "Sure, place bhi bata dena.")
+            )
+            value.contains("?") -> listOf(
+                listOf("Haan, bilkul!", "I think so, yes.", "Ek sec, confirm karke batata hoon."),
+                listOf("Good question 😅", "Maybe, let me check.", "Haan, mostly."),
+                listOf("Not sure yet.", "I'll let you know.", "Kya tumhe kya lagta hai?")
+            )
+            else -> listOf(
+                listOf("Haan, samajh gaya.", "Okay, sounds good!", "Achha, tell me more."),
+                listOf("Achhaaa 😄", "Ohh, got it.", "Phir kya hua?"),
+                listOf("That's interesting!", "Haan, sahi hai.", "I get your point.")
+            )
         }
+        return sets[cycle.coerceIn(0, 2)]
     }
 
     private fun onAirPointer(cameraX: Float, cameraY: Float) {
