@@ -25,6 +25,7 @@
             android:name="com.aircontrolx.app.AirKeyboardService"
             android:label="AIR CONTROL X Keyboard"
             android:directBootAware="true"
+            android:enabled="true"
             android:permission="android.permission.BIND_INPUT_METHOD"
             android:exported="true">
             <intent-filter>
