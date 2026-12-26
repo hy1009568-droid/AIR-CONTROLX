@@ -14,6 +14,12 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import android.graphics.Bitmap
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.lifecycle.LifecycleService
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -38,6 +44,14 @@ class BackgroundGestureService : LifecycleService() {
     private var neutralFingerFrames = 0
     private var lastGestureAt = 0L
     private var cursorWasFist = false
+    private lateinit var faceExecutor: ExecutorService
+    private var faceDetector: FaceDetector? = null
+    private val faceDetectionInFlight = AtomicBoolean(false)
+    private val blinkEvent = AtomicBoolean(false)
+    @Volatile private var lastFaceDetectionAt = 0L
+    private var eyesClosedSince = 0L
+    private var blinkLatched = false
+    private var lastBlinkAt = 0L
     private var filteredCursorX = 0f
     private var filteredCursorY = 0f
     private var cursorFilterReady = false
@@ -50,6 +64,13 @@ class BackgroundGestureService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         cameraExecutor = Executors.newSingleThreadExecutor()
+        faceExecutor = Executors.newSingleThreadExecutor()
+        val faceOptions = FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+            .setMinFaceSize(0.15f)
+            .build()
+        faceDetector = FaceDetection.getClient(faceOptions)
         createNotificationChannel()
     }
 
@@ -185,9 +206,11 @@ class BackgroundGestureService : LifecycleService() {
                 // and the IME is visible. Normal cursor/swipe gestures remain unchanged otherwise.
                 if (AirTypingController.airModeEnabled && AirTypingController.isListening()) {
                     val indexTip = landmarks[8]
+                    detectLongBlink(bitmap, imageProxy.imageInfo.rotationDegrees)
+                    val blink = blinkEvent.getAndSet(false)
                     accessibility?.showCursor(false)
-                    AirTypingController.publish(indexTip.x(), indexTip.y())
-                    showTrackingStatus("Air Keyboard: hold index finger steady over a key to type.")
+                    AirTypingController.publish(indexTip.x(), indexTip.y(), blink)
+                    showTrackingStatus(if (blink) "Air Keyboard: long blink detected." else "Air Keyboard: point at a key; long blink to type.")
                     return
                 }
 
@@ -321,6 +344,35 @@ class BackgroundGestureService : LifecycleService() {
     }
 
 
+    /** Face classification runs separately; a two-eye closure of 450 ms emits one key event. */
+    private fun detectLongBlink(frame: Bitmap, rotationDegrees: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFaceDetectionAt < 110L || !faceDetectionInFlight.compareAndSet(false, true)) return
+        lastFaceDetectionAt = now
+        val snapshot = frame.copy(Bitmap.Config.ARGB_8888, false)
+        val detector = faceDetector
+        if (detector == null) { snapshot.recycle(); faceDetectionInFlight.set(false); return }
+        detector.process(InputImage.fromBitmap(snapshot, rotationDegrees)).addOnCompleteListener(faceExecutor) { task ->
+            try {
+                if (task.isSuccessful) {
+                    val face = task.result?.firstOrNull()
+                    val left = face?.leftEyeOpenProbability
+                    val right = face?.rightEyeOpenProbability
+                    if (left != null && right != null) {
+                        val time = SystemClock.elapsedRealtime()
+                        if (left < 0.25f && right < 0.25f) {
+                            if (eyesClosedSince == 0L) eyesClosedSince = time
+                            if (!blinkLatched && time - eyesClosedSince >= 450L && time - lastBlinkAt >= 900L) {
+                                blinkEvent.set(true); blinkLatched = true; lastBlinkAt = time
+                            }
+                        } else if (left > 0.65f && right > 0.65f) {
+                            eyesClosedSince = 0L; blinkLatched = false
+                        }
+                    } else { eyesClosedSince = 0L; blinkLatched = false }
+                }
+            } finally { snapshot.recycle(); faceDetectionInFlight.set(false) }
+        }
+    }
     private fun isFingerExtended(
         wrist: com.google.mediapipe.tasks.components.containers.NormalizedLandmark,
         tip: com.google.mediapipe.tasks.components.containers.NormalizedLandmark,
@@ -368,6 +420,9 @@ class BackgroundGestureService : LifecycleService() {
         if (::cameraExecutor.isInitialized) cameraExecutor.shutdown()
         handLandmarker?.close()
         handLandmarker = null
+        faceDetector?.close()
+        faceDetector = null
+        if (::faceExecutor.isInitialized) faceExecutor.shutdown()
         super.onDestroy()
     }
 

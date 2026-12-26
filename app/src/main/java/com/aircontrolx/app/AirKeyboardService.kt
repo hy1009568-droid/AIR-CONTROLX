@@ -16,7 +16,7 @@ import android.os.SystemClock
 
 /**
  * System-wide AIR CONTROL X keyboard with touch entry and optional camera-driven
- * index-finger pointing + long-blink selection.
+ * index-finger pointing + steady-key dwell selection.
  */
 class AirKeyboardService : InputMethodService() {
     private var shifted = false
@@ -55,7 +55,6 @@ class AirKeyboardService : InputMethodService() {
             background = keyBackground(if (AirTypingController.airModeEnabled) Color.rgb(0, 115, 130) else Color.rgb(35, 63, 88))
             setOnClickListener {
                 AirTypingController.airModeEnabled = !AirTypingController.airModeEnabled
-                blinkWasDown = false
                 updateAirModeLabel(this)
                 statusView?.text = if (AirTypingController.airModeEnabled)
                     "Point with index finger; hold index finger steady on a key for 0.3s to type."
