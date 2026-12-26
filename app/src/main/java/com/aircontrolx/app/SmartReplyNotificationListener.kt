@@ -25,10 +25,13 @@ class SmartReplyNotificationListener : NotificationListenerService() {
             for (item in messageBundles.reversed()) {
                 val bundle = item as? Bundle ?: continue
                 val sender = bundle.getParcelable("sender_person") as? Person
-                val senderName = sender?.name?.toString()?.trim().orEmpty()
-                val isSelf = self != null && sender != null &&
-                    ((self.key != null && sender.key == self.key) ||
-                     (self.key == null && senderName == self.name?.toString()))
+                // MessagingStyle entries without a sender cannot be safely classified as incoming.
+                if (sender == null) continue
+                val senderName = sender.name?.toString()?.trim().orEmpty()
+                val selfName = self?.name?.toString()?.trim().orEmpty()
+                val isSelf = self != null &&
+                    ((self.key != null && sender.key != null && sender.key == self.key) ||
+                     (self.key == null && selfName.isNotBlank() && senderName.equals(selfName, ignoreCase = true)))
                 if (isSelf) continue
                 val body = bundle.getCharSequence("text")?.toString()?.trim().orEmpty()
                 if (body.isNotBlank()) {
@@ -37,6 +40,9 @@ class SmartReplyNotificationListener : NotificationListenerService() {
                     break
                 }
             }
+            // Do not fall back to android.text when MessagingStyle contains only our own
+            // sent messages; that preview is commonly the user's latest reply.
+            if (incomingText.isNullOrBlank()) return
         }
 
         val title = extras.getCharSequence("android.title")?.toString()?.trim().orEmpty()
