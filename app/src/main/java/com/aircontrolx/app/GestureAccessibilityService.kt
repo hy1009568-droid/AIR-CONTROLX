@@ -13,6 +13,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
@@ -78,12 +79,14 @@ class GestureAccessibilityService : AccessibilityService() {
         // Coalesce camera-frame updates: never queue a long backlog on the UI thread.
         if (cursorUpdatePending.compareAndSet(false, true)) {
             mainHandler.post {
-                cursorUpdatePending.set(false)
-                val view = cursorView ?: return@post
-                val params = view.layoutParams as? WindowManager.LayoutParams ?: return@post
-                params.x = (cursorX - 19f).roundToInt()
-                params.y = (cursorY - 19f).roundToInt()
-                try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) { }
+                Choreographer.getInstance().postFrameCallback {
+                    cursorUpdatePending.set(false)
+                    val view = cursorView ?: return@postFrameCallback
+                    val params = view.layoutParams as? WindowManager.LayoutParams ?: return@postFrameCallback
+                    params.x = (cursorX - 19f).roundToInt()
+                    params.y = (cursorY - 19f).roundToInt()
+                    try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) { }
+                }
             }
         }
     }
