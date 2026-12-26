@@ -22,6 +22,18 @@
             </intent-filter>
         </activity>
         <service
+            android:name=".AirKeyboardService"
+            android:label="AIR CONTROL X Keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/air_keyboard_method" />
+        </service>
+        <service
             android:name=".BackgroundGestureService"
             android:exported="false"
             android:stopWithTask="false"
