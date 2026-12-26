@@ -115,7 +115,7 @@ class GestureAccessibilityService : AccessibilityService() {
         val startY = when (direction) { "up" -> metrics.heightPixels - insetY; "down" -> insetY; else -> centerY }
         val endY = when (direction) { "up" -> insetY; "down" -> metrics.heightPixels - insetY; else -> centerY }
         val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 420)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 280)
         return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
